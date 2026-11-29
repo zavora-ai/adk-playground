@@ -41,6 +41,58 @@ const REGISTRY: &[ExampleMeta] = &[
         description: "Force JSON responses matching a schema",
         file: "structured_output.rs",
     },
+    // ── Autonomous Agents (new in 3.0) ──
+    ExampleMeta {
+        id: "kernel_scheduled_agent",
+        name: "Scheduled Agent on the Kernel",
+        category: "Autonomous Agents",
+        description: "A cron trigger starts the agent with no prompt; it checks services, records a report, and the process table shows the run",
+        file: "kernel_scheduled_agent.rs",
+    },
+    ExampleMeta {
+        id: "kernel_file_wake",
+        name: "An Agent an Event Wakes",
+        category: "Autonomous Agents",
+        description: "A file dropped in a watched folder wakes the agent; its turn is told which file, as untrusted data",
+        file: "kernel_file_wake.rs",
+    },
+    // ── Governed Tools (new in 3.0) ──
+    ExampleMeta {
+        id: "held_call_approval",
+        name: "Held Call and Approval",
+        category: "Governed Tools",
+        description: "A refund that needs approval parks the run; a second client approves it and the next run resumes the call once",
+        file: "held_call_approval.rs",
+    },
+    ExampleMeta {
+        id: "approval_fingerprint",
+        name: "Approval Bound to Its Arguments",
+        category: "Governed Tools",
+        description: "An approval for one recipient does not cover another: decisions bind to agent, tool origin, name and canonical arguments",
+        file: "approval_fingerprint.rs",
+    },
+    ExampleMeta {
+        id: "genui_form",
+        name: "Agent-Drawn Form",
+        category: "Governed Tools",
+        description: "The agent draws a validated form; pressing Send asks for the call, which is held for the person instead of running",
+        file: "genui_form.rs",
+    },
+    // ── Reliability (new in 3.0) ──
+    ExampleMeta {
+        id: "budget_kill_switch",
+        name: "Run Budgets and the Kill Switch",
+        category: "Reliability",
+        description: "A spend cap stops a run with budget.cost, then GovernanceControl freezes and unfreezes every run",
+        file: "budget_kill_switch.rs",
+    },
+    ExampleMeta {
+        id: "model_fallback",
+        name: "Model Fallback Order",
+        category: "Reliability",
+        description: "FallbackLlm moves past an overloaded and a retired model, and shows which model answered and why",
+        file: "model_fallback.rs",
+    },
     // ── Function Tools ──
     ExampleMeta {
         id: "function_tool",

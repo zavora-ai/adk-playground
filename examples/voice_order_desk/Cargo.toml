@@ -1,0 +1,24 @@
+[package]
+name = "voice-order-desk"
+version = "0.0.1"
+edition = "2024"
+publish = false
+description = "A spoken question transcribed on the Mac's GPU by MLX Whisper, answered by an agent that looks the order up with a tool"
+
+[workspace]
+
+[dependencies]
+adk-agent = { git = "https://github.com/zavora-ai/adk-rust", rev = "c8857b3b46f48dcc9d4637fe42ed9a2ea0432e12" }
+adk-audio = { git = "https://github.com/zavora-ai/adk-rust", rev = "c8857b3b46f48dcc9d4637fe42ed9a2ea0432e12", features = ["mlx"] }
+adk-core = { git = "https://github.com/zavora-ai/adk-rust", rev = "c8857b3b46f48dcc9d4637fe42ed9a2ea0432e12" }
+adk-model = { git = "https://github.com/zavora-ai/adk-rust", rev = "c8857b3b46f48dcc9d4637fe42ed9a2ea0432e12", default-features = false, features = ["anthropic"] }
+adk-runner = { git = "https://github.com/zavora-ai/adk-rust", rev = "c8857b3b46f48dcc9d4637fe42ed9a2ea0432e12" }
+adk-session = { git = "https://github.com/zavora-ai/adk-rust", rev = "c8857b3b46f48dcc9d4637fe42ed9a2ea0432e12" }
+adk-tool = { git = "https://github.com/zavora-ai/adk-rust", rev = "c8857b3b46f48dcc9d4637fe42ed9a2ea0432e12" }
+anyhow = "1"
+dotenvy = "0.15"
+futures = "0.3"
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }

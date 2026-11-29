@@ -47,8 +47,8 @@ async fn main() -> anyhow::Result<()> {
     let api_key = std::env::var("OPENAI_API_KEY").expect("Set OPENAI_API_KEY in your .env file");
 
     // o4-mini via Responses API — fast reasoning with configurable effort
-    let config =
-        OpenAIResponsesConfig::new(api_key, "o4-mini").with_reasoning_effort(ReasoningEffort::Low);
+    let config = OpenAIResponsesConfig::new(api_key, "gpt-5.6-luna")
+        .with_reasoning_effort(ReasoningEffort::Low);
     let model = Arc::new(OpenAIResponsesClient::new(config)?);
 
     let agent = Arc::new(

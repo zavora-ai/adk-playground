@@ -70,7 +70,7 @@ async fn main() -> anyhow::Result<()> {
 
     // Enable prompt caching — Anthropic caches system instructions automatically
     let model = Arc::new(AnthropicClient::new(
-        AnthropicConfig::new(&api_key, "claude-sonnet-4-20250514")
+        AnthropicConfig::new(&api_key, "claude-sonnet-5-5")
             .with_prompt_caching(true)
             .with_max_tokens(1024),
     )?);

@@ -63,7 +63,7 @@ async fn main() -> anyhow::Result<()> {
         std::env::var("ANTHROPIC_API_KEY").expect("Set ANTHROPIC_API_KEY in your .env file");
 
     let model = Arc::new(AnthropicClient::new(
-        AnthropicConfig::new(&api_key, "claude-sonnet-4-20250514").with_max_tokens(1024),
+        AnthropicConfig::new(&api_key, "claude-sonnet-5-5").with_max_tokens(1024),
     )?);
 
     let agent = Arc::new(

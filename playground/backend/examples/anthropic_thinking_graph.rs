@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 // ── Anthropic Extended Thinking — Graph Pipeline ──
 // Combines Claude's extended thinking with a StateGraph pipeline.
-// The "thinker" agent uses `.with_thinking(10240)` for deep analysis,
+// The "thinker" agent uses adaptive thinking at medium effort for deep analysis,
 // then a "summarizer" agent condenses the analysis into actionable points.
 // Shows Part::Thinking blocks in the output alongside the graph flow.
 
@@ -19,18 +19,20 @@ async fn main() -> anyhow::Result<()> {
 
     // Thinker: extended thinking enabled for deep reasoning
     let thinker_model = Arc::new(AnthropicClient::new(
-        AnthropicConfig::new(&api_key, "claude-sonnet-4-20250514")
-            .with_thinking(10240)
-            .with_max_tokens(8192),
+        AnthropicConfig::new(&api_key, "claude-sonnet-5-5")
+            // Claude 4.6 and later reject a fixed thinking budget; the model sizes its own.
+            .with_thinking_mode(ThinkingMode::Adaptive)
+            .with_effort(Effort::Medium)
+            .with_max_tokens(16000),
     )?);
 
     // Summarizer: standard mode, concise output
     let summarizer_model = Arc::new(AnthropicClient::new(
-        AnthropicConfig::new(&api_key, "claude-sonnet-4-20250514").with_max_tokens(1024),
+        AnthropicConfig::new(&api_key, "claude-sonnet-5-5").with_max_tokens(1024),
     )?);
 
     println!("=== Anthropic Extended Thinking — Graph Pipeline ===");
-    println!("Thinker (10K thinking budget) → Summarizer (concise output)\n");
+    println!("Thinker (adaptive thinking, medium effort) → Summarizer (concise output)\n");
 
     let thinker = Arc::new(
         LlmAgentBuilder::new("thinker")
@@ -145,7 +147,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     println!("\n=== Extended Thinking in Graphs ===");
-    println!("• with_thinking(10240) gives Claude a 10K token reasoning budget");
+    println!("• ThinkingMode::Adaptive with Effort::Medium lets Claude size its own reasoning");
     println!("• Part::Thinking blocks show internal reasoning (not sent to user)");
     println!("• Graph pipeline: deep thinker → concise summarizer");
     println!("• Ideal for complex analysis that needs both depth and clarity");

@@ -124,7 +124,8 @@ async fn main() -> anyhow::Result<()> {
             [("counter", "counter"), (END, END)],
         )
         .compile()?
-        .with_recursion_limit(5);
+        // Each reasoning turn is two steps (agent, then counter), and the limit is enforced.
+        .with_recursion_limit(12);
 
     let mut input = HashMap::new();
     input.insert(

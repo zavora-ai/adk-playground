@@ -33,32 +33,30 @@ fn validate_provider_from_env() {
     // Save and clear env vars so we can test the error path
     let saved_anthropic = std::env::var("ANTHROPIC_API_KEY").ok();
     let saved_openai = std::env::var("OPENAI_API_KEY").ok();
-    let saved_google = std::env::var("OPENAI_API_KEY").ok();
+    let saved_google = std::env::var("GOOGLE_API_KEY").ok();
+    let saved_gemini = std::env::var("GEMINI_API_KEY").ok();
 
     // SAFETY: This example is single-threaded at this point (before tokio runtime
     // spawns tasks), so env var mutation is safe.
     unsafe {
-        std::env::remove_var("ANTHROPIC_API_KEY");
-        std::env::remove_var("OPENAI_API_KEY");
-        std::env::remove_var("OPENAI_API_KEY");
+        for key in [
+            "ANTHROPIC_API_KEY",
+            "OPENAI_API_KEY",
+            "GOOGLE_API_KEY",
+            "GEMINI_API_KEY",
+            "GOOGLE_GENAI_USE_VERTEXAI",
+        ] {
+            std::env::remove_var(key);
+        }
     }
 
     let result = adk_rust::provider_from_env();
     match result {
         Err(e) => {
             let err_msg = e.to_string();
-            assert!(
-                err_msg.contains("ANTHROPIC_API_KEY"),
-                "should mention ANTHROPIC_API_KEY"
-            );
-            assert!(
-                err_msg.contains("OPENAI_API_KEY"),
-                "should mention OPENAI_API_KEY"
-            );
-            assert!(
-                err_msg.contains("OPENAI_API_KEY"),
-                "should mention OPENAI_API_KEY"
-            );
+            for key in ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY"] {
+                assert!(err_msg.contains(key), "should mention {key}");
+            }
             println!("  ✓ Returns descriptive error listing all supported env vars");
         }
         Ok(_) => panic!("should error when no env vars set"),
@@ -73,7 +71,10 @@ fn validate_provider_from_env() {
             std::env::set_var("OPENAI_API_KEY", v);
         }
         if let Some(v) = saved_google {
-            std::env::set_var("OPENAI_API_KEY", v);
+            std::env::set_var("GOOGLE_API_KEY", v);
+        }
+        if let Some(v) = saved_gemini {
+            std::env::set_var("GEMINI_API_KEY", v);
         }
     }
 }

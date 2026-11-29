@@ -68,7 +68,7 @@ async fn main() -> anyhow::Result<()> {
     let model_name = std::env::var("OPENROUTER_MODEL")
         .ok()
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "nvidia/nemotron-3-super-120b-a12b:free".into());
+        .unwrap_or_else(|| "nvidia/nemotron-3-super-120b-a12b".into());
 
     // ── Part 1: Basic chat with tool use ──
     println!("## 🌐 OpenRouter — Multi-Provider AI Gateway\n");

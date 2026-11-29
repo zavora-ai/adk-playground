@@ -12,9 +12,10 @@
 //!   - Resume → status: Running (triggers resume)
 //!   - Stop → status: Stopped
 //!
-//! Note: The current `AmbientAgent` implementation logs trigger events but does
-//! not yet invoke the agent through a Runner (that requires a Runner reference).
-//! This example demonstrates the event source pattern and lifecycle management.
+//! An `AmbientAgent` needs a trigger handler: the function that decides what a trigger
+//! does. This example's handler prints each trigger and starts no model call, so it shows
+//! the event source and the lifecycle; a production handler runs the agent through a
+//! `Runner`.
 //!
 //! # Usage
 //!
@@ -22,9 +23,7 @@
 //! cargo run --manifest-path examples/ambient_cron_agent/Cargo.toml
 //! ```
 //!
-//! No API key is required since the ambient agent currently logs trigger events
-//! without invoking the LLM. If `OPENAI_API_KEY` is set, the example notes that
-//! the agent *would* be invoked in a full production setup.
+//! No API key is required: the handler here prints the trigger and calls no model.
 
 use std::sync::Arc;
 
@@ -129,7 +128,20 @@ async fn main() -> anyhow::Result<()> {
     // ─── Step 3: Create AmbientAgent ─────────────────────────────────────
     print_section("Step 3: Creating AmbientAgent");
 
-    let mut ambient = AmbientAgent::new(agent, Arc::new(trigger));
+    // Without a handler `start` refuses to run: triggers would fire and nothing would act
+    // on them. This one reports the trigger and returns an empty event stream.
+    let handler: adk_agent::ambient::TriggerHandler = Arc::new(|event, agent| {
+        Box::pin(async move {
+            println!(
+                "  ⏰ {} fired → handler invoked for \"{}\"",
+                event.source,
+                agent.name()
+            );
+            let events: adk_core::EventStream = Box::pin(futures::stream::empty());
+            Ok(events)
+        })
+    });
+    let mut ambient = AmbientAgent::new(agent, Arc::new(trigger)).with_trigger_handler(handler);
     let status = ambient.status().await;
     println!(
         "  ✓ AmbientAgent created (initial status: {} {:?})",

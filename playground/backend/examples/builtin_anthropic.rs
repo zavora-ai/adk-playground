@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 const THIN: &str = "────────────────────────────────────────────────────────";
 const THICK: &str = "════════════════════════════════════════════════════════";
-const MODEL_NAME: &str = "claude-sonnet-4-20250514";
+const MODEL_NAME: &str = "claude-sonnet-5-5";
 
 fn api_key() -> String {
     std::env::var("ANTHROPIC_API_KEY").expect("ANTHROPIC_API_KEY must be set")

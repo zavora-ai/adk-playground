@@ -1,5 +1,6 @@
 use adk_rust::graph::{AgentNode, ExecutionConfig};
-use adk_rust::graph::{NodeOutput, StateGraph, END, START};
+use adk_rust::graph::{END, START, StateGraph};
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use serde_json::json;
 use std::collections::HashMap;
@@ -18,8 +19,11 @@ use std::sync::Arc;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     println!("=== Action + Agent: Smart Ticket Router ===\n");
 
@@ -78,12 +82,22 @@ async fn main() -> anyhow::Result<()> {
             let mut updates = HashMap::new();
             for event in events {
                 if let Some(content) = event.content() {
-                    let text: String = content.parts.iter()
-                        .filter_map(|p| p.text()).collect::<Vec<_>>().join("")
-                        .to_lowercase().trim().to_string();
-                    let category = if text.contains("billing") { "billing" }
-                        else if text.contains("technical") { "technical" }
-                        else { "general" };
+                    let text: String = content
+                        .parts
+                        .iter()
+                        .filter_map(|p| p.text())
+                        .collect::<Vec<_>>()
+                        .join("")
+                        .to_lowercase()
+                        .trim()
+                        .to_string();
+                    let category = if text.contains("billing") {
+                        "billing"
+                    } else if text.contains("technical") {
+                        "technical"
+                    } else {
+                        "general"
+                    };
                     println!("  🏷️  Classifier → {}", category);
                     updates.insert("category".to_string(), json!(category));
                 }
@@ -102,8 +116,12 @@ async fn main() -> anyhow::Result<()> {
                 let mut updates = HashMap::new();
                 for event in events {
                     if let Some(content) = event.content() {
-                        let text: String = content.parts.iter()
-                            .filter_map(|p| p.text()).collect::<Vec<_>>().join("");
+                        let text: String = content
+                            .parts
+                            .iter()
+                            .filter_map(|p| p.text())
+                            .collect::<Vec<_>>()
+                            .join("");
                         println!("  {} Response: {}", emoji, &text[..text.len().min(120)]);
                         updates.insert("response".to_string(), json!(text));
                     }
@@ -125,7 +143,8 @@ async fn main() -> anyhow::Result<()> {
             "classifier",
             |state| {
                 // Deterministic switch — like an action Switch node
-                state.get("category")
+                state
+                    .get("category")
                     .and_then(|v| v.as_str())
                     .unwrap_or("general")
                     .to_string()
@@ -153,8 +172,13 @@ async fn main() -> anyhow::Result<()> {
         let mut input = HashMap::new();
         input.insert("ticket".to_string(), json!(ticket));
         let result = graph.invoke(input, ExecutionConfig::new("ticket")).await?;
-        println!("  ✅ Category: {} | Resolved\n",
-            result.get("category").and_then(|v| v.as_str()).unwrap_or("?"));
+        println!(
+            "  ✅ Category: {} | Resolved\n",
+            result
+                .get("category")
+                .and_then(|v| v.as_str())
+                .unwrap_or("?")
+        );
     }
 
     println!("=== All tickets routed and resolved ===");

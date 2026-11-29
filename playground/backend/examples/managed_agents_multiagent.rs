@@ -175,10 +175,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .and_then(|n| n.as_str())
             .unwrap_or("unknown");
         let status = thread.status.as_deref().unwrap_or("unknown");
-        let parent = thread
-            .parent_thread_id
-            .as_deref()
-            .unwrap_or("(root)");
+        let parent = thread.parent_thread_id.as_deref().unwrap_or("(root)");
         eprintln!(
             "  🧵 {} — agent: {}, status: {}, parent: {}",
             thread.id, agent_info, status, parent

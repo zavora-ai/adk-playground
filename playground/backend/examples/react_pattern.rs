@@ -1,5 +1,6 @@
 use adk_rust::graph::{AgentNode, ExecutionConfig};
-use adk_rust::graph::{NodeOutput, StateGraph, END, START};
+use adk_rust::graph::{END, NodeOutput, START, StateGraph};
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use adk_tool::tool;
 use schemars::JsonSchema;
@@ -42,8 +43,11 @@ async fn calculator(args: MathExpr) -> adk_tool::Result<serde_json::Value> {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     println!("=== ReAct Pattern: Iterative Reasoning with Tools ===\n");
 

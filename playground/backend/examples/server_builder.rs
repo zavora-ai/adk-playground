@@ -51,10 +51,7 @@ impl Agent for NoOpAgent {
         &[]
     }
 
-    async fn run(
-        &self,
-        _ctx: Arc<dyn InvocationContext>,
-    ) -> AdkResult<EventStream> {
+    async fn run(&self, _ctx: Arc<dyn InvocationContext>) -> AdkResult<EventStream> {
         Ok(Box::pin(futures::stream::empty()))
     }
 }
@@ -85,8 +82,7 @@ struct Automation {
 // ---------------------------------------------------------------------------
 
 fn project_routes() -> Router {
-    Router::new()
-        .route("/projects", get(list_projects).post(create_project))
+    Router::new().route("/projects", get(list_projects).post(create_project))
 }
 
 async fn list_projects() -> Json<Vec<Project>> {
@@ -176,7 +172,8 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     println!("╔══════════════════════════════════════════╗");
     println!("║  ServerBuilder — ADK-Rust v0.8.0         ║");
@@ -205,9 +202,9 @@ async fn main() -> anyhow::Result<()> {
     // All routes share the middleware stack: CORS, tracing, timeout, security
     // headers (X-Content-Type-Options, X-Frame-Options, X-XSS-Protection).
     let (app, shutdown_handle) = ServerBuilder::new(config)
-        .add_api_routes(project_routes())     // GET/POST /api/projects
-        .add_api_routes(automation_routes())   // GET /api/automations, GET /api/automations/{id}
-        .enable_shutdown_endpoint()           // POST /api/shutdown for graceful shutdown
+        .add_api_routes(project_routes()) // GET/POST /api/projects
+        .add_api_routes(automation_routes()) // GET /api/automations, GET /api/automations/{id}
+        .enable_shutdown_endpoint() // POST /api/shutdown for graceful shutdown
         .build_with_shutdown();
 
     println!("🔧 Built server with custom routes + shutdown endpoint\n");
@@ -244,7 +241,10 @@ async fn main() -> anyhow::Result<()> {
     // --- Step 5: Call the custom /api/projects endpoints ---
     println!("── Custom: Projects ────────────────────────────");
 
-    let resp = client.get(format!("{base_url}/api/projects")).send().await?;
+    let resp = client
+        .get(format!("{base_url}/api/projects"))
+        .send()
+        .await?;
     println!(
         "GET /api/projects → {} {}",
         resp.status().as_u16(),
@@ -262,7 +262,10 @@ async fn main() -> anyhow::Result<()> {
     }
     println!();
 
-    let resp = client.post(format!("{base_url}/api/projects")).send().await?;
+    let resp = client
+        .post(format!("{base_url}/api/projects"))
+        .send()
+        .await?;
     println!(
         "POST /api/projects → {} {}",
         resp.status().as_u16(),
@@ -278,7 +281,10 @@ async fn main() -> anyhow::Result<()> {
     // --- Step 6: Call the custom /api/automations endpoints ---
     println!("── Custom: Automations ─────────────────────────");
 
-    let resp = client.get(format!("{base_url}/api/automations")).send().await?;
+    let resp = client
+        .get(format!("{base_url}/api/automations"))
+        .send()
+        .await?;
     println!(
         "GET /api/automations → {} {}",
         resp.status().as_u16(),
@@ -326,7 +332,10 @@ async fn main() -> anyhow::Result<()> {
     // This is how the Electron shell cleanly shuts down the Rust sidecar.
     println!("── Graceful Shutdown ────────────────────────────");
 
-    let resp = client.post(format!("{base_url}/api/shutdown")).send().await?;
+    let resp = client
+        .post(format!("{base_url}/api/shutdown"))
+        .send()
+        .await?;
     println!(
         "POST /api/shutdown → {} {}",
         resp.status().as_u16(),

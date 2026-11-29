@@ -14,9 +14,7 @@ use axum::Router;
 use serde_json::Value;
 use tokio::net::TcpListener;
 
-use adk_server::background::{
-    BackgroundState, background_runs_router_with_state,
-};
+use adk_server::background::{BackgroundState, background_runs_router_with_state};
 
 fn print_banner() {
     println!("╔══════════════════════════════════════════════════════════════╗");
@@ -39,7 +37,8 @@ async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter("info")
         .with_target(false)
-        .init();
+        .try_init()
+        .ok();
 
     print_banner();
 
@@ -49,8 +48,7 @@ async fn main() -> Result<()> {
     let bg_state = BackgroundState::new();
     println!("  ✓ BackgroundState created (RunStore + BackgroundRunner)");
 
-    let app: Router = Router::new()
-        .merge(background_runs_router_with_state(bg_state.clone()));
+    let app: Router = Router::new().merge(background_runs_router_with_state(bg_state.clone()));
 
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let addr = listener.local_addr()?;
@@ -111,7 +109,10 @@ async fn main() -> Result<()> {
         let run_status = body["status"].as_str().unwrap_or("unknown");
         println!("  [{attempt}] GET /runs/{run_id} → HTTP {status_code}");
         println!("      Status: {run_status}");
-        println!("      Updated: {}", body["updatedAt"].as_str().unwrap_or(""));
+        println!(
+            "      Updated: {}",
+            body["updatedAt"].as_str().unwrap_or("")
+        );
 
         if run_status == "completed" || run_status == "failed" {
             if let Some(result) = body.get("result") {
@@ -170,7 +171,10 @@ async fn main() -> Result<()> {
 
     let body: Value = resp.json().await?;
     println!("  Run 1 ({run_id}):");
-    println!("    Status: {}", body["status"].as_str().unwrap_or("unknown"));
+    println!(
+        "    Status: {}",
+        body["status"].as_str().unwrap_or("unknown")
+    );
     if let Some(result) = body.get("result") {
         if !result.is_null() {
             println!("    Result: {result}");
@@ -184,7 +188,10 @@ async fn main() -> Result<()> {
 
     let body: Value = resp.json().await?;
     println!("  Run 2 ({run_id_2}):");
-    println!("    Status: {}", body["status"].as_str().unwrap_or("unknown"));
+    println!(
+        "    Status: {}",
+        body["status"].as_str().unwrap_or("unknown")
+    );
 
     // ─── Step 6: Error handling — non-existent run ───────────────────────
     print_section("Step 6: Error Handling (Non-existent Run)");

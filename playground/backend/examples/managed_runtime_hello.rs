@@ -19,7 +19,8 @@
 use std::sync::Arc;
 
 use adk_managed::{
-    DefaultManagedAgentRuntime, ManagedAgentRuntime, ModelResolver, ScriptedLlm, ScriptedTurn,
+    DefaultManagedAgentRuntime, ManagedAgentRuntime, ManagedOwner, ModelResolver, ScriptedLlm,
+    ScriptedTurn,
     resolver::ResolverResult,
     types::{ContentBlock, ManagedAgentDef, ModelRef, SessionEvent, UserEvent},
 };
@@ -54,7 +55,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The ScriptedLlm returns pre-defined responses in FIFO order.
     // No API key, no network calls, fully deterministic.
     let scripted_turns = vec![ScriptedTurn {
-        text: Some("Hello! I'm a managed agent running on ADK-Rust. How can I help you today?".to_string()),
+        text: Some(
+            "Hello! I'm a managed agent running on ADK-Rust. How can I help you today?".to_string(),
+        ),
         tool_calls: vec![],
     }];
     let scripted_llm = Arc::new(ScriptedLlm::new("scripted-hello-model", scripted_turns));
@@ -65,10 +68,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let resolver = Arc::new(MockResolver { llm: scripted_llm });
     let session_service = Arc::new(InMemorySessionService::new());
 
-    let runtime = DefaultManagedAgentRuntime::new(
-        resolver,
-        session_service,
-    );
+    let runtime = DefaultManagedAgentRuntime::new(resolver, session_service);
 
     println!("✓ Created DefaultManagedAgentRuntime (InMemory sessions)");
 
@@ -84,7 +84,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("✓ Registered agent: {:?}", agent_handle);
 
     // ─── Step 4: Start a session ─────────────────────────────────────────
-    let session_handle = runtime.start_session(&agent_handle, None).await?;
+    // Sessions are owned by an (app, user) pair. The runtime scopes session
+    // state to this owner, so pass the identity of whoever the session runs for.
+    let owner = ManagedOwner::new("playground", "demo-user")?;
+    let session_handle = runtime.start_session(&agent_handle, &owner, None).await?;
     println!("✓ Started session: {:?}", session_handle);
 
     // Check initial status (should be Queued)
@@ -152,7 +155,9 @@ fn print_event(index: usize, event: &SessionEvent) {
         SessionEvent::StatusRunning { seq } => {
             println!("  [{index}] status.running  (seq={seq})");
         }
-        SessionEvent::StatusIdle { seq, stop_reason, .. } => {
+        SessionEvent::StatusIdle {
+            seq, stop_reason, ..
+        } => {
             println!("  [{index}] status.idle     (seq={seq}, stop_reason={stop_reason:?})");
         }
         SessionEvent::Message { content, seq } => {

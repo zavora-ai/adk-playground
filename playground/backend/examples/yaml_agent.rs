@@ -9,7 +9,7 @@
 //! - Creating a custom `ModelFactory` and `ToolRegistry` for the loader
 //!
 //! ## Prerequisites
-//! - `GOOGLE_API_KEY` environment variable set (for Gemini model creation)
+//! - `OPENAI_API_KEY` environment variable set (for OpenAI model creation)
 //!
 //! ## Run
 //! ```bash
@@ -20,7 +20,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use adk_core::{Llm, Tool, ToolRegistry};
-use adk_model::GeminiModel;
+use adk_model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_server::yaml_agent::{AgentConfigLoader, ModelFactory};
 use async_trait::async_trait;
 use tracing_subscriber::EnvFilter;
@@ -43,7 +43,7 @@ fn require_env(name: &str) -> anyhow::Result<String> {
 // ModelFactory: creates LLM instances from provider + model_id
 // ---------------------------------------------------------------------------
 
-/// A simple model factory that creates Gemini models using the API key
+/// A simple model factory that creates OpenAI models using the API key
 /// from the environment. In a production application you would support
 /// multiple providers here.
 struct EnvModelFactory {
@@ -52,18 +52,16 @@ struct EnvModelFactory {
 
 #[async_trait]
 impl ModelFactory for EnvModelFactory {
-    async fn create_model(
-        &self,
-        provider: &str,
-        model_id: &str,
-    ) -> adk_core::Result<Arc<dyn Llm>> {
+    async fn create_model(&self, provider: &str, model_id: &str) -> adk_core::Result<Arc<dyn Llm>> {
         match provider {
             "gemini" => {
-                let model = GeminiModel::new(&self.api_key, model_id).map_err(|e| {
-                    adk_core::AdkError::config(format!(
-                        "failed to create Gemini model '{model_id}': {e}"
-                    ))
-                })?;
+                let model =
+                    OpenAIResponsesClient::new(OpenAIResponsesConfig::new(&self.api_key, model_id))
+                        .map_err(|e| {
+                            adk_core::AdkError::config(format!(
+                                "failed to create OpenAI model '{model_id}': {e}"
+                            ))
+                        })?;
                 Ok(Arc::new(model))
             }
             other => Err(adk_core::AdkError::config(format!(
@@ -104,15 +102,16 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     println!("╔══════════════════════════════════════════╗");
     println!("║  YAML Agent Definition — ADK-Rust v0.8.0 ║");
     println!("╚══════════════════════════════════════════╝\n");
 
     // Read the API key from the environment. The ModelFactory uses it
-    // to create Gemini model instances when loading YAML definitions.
-    let api_key = require_env("GOOGLE_API_KEY")?;
+    // to create OpenAI model instances when loading YAML definitions.
+    let api_key = require_env("OPENAI_API_KEY")?;
 
     // Create the model factory and tool registry that the loader needs.
     let model_factory: Arc<dyn ModelFactory> = Arc::new(EnvModelFactory { api_key });
@@ -182,7 +181,7 @@ async fn main() -> anyhow::Result<()> {
 name: bad_temp_agent
 model:
   provider: gemini
-  model_id: gemini-2.0-flash
+  model_id: gemini-3.7-flash
   temperature: 5.0
 "#;
     let bad_temp_path = temp_dir.path().join("bad_temp.yaml");

@@ -18,8 +18,8 @@ use serde_json::Value;
 use tokio::net::TcpListener;
 
 use adk_server::background::{
-    BackgroundState, CronState, background_runs_router_with_state,
-    cron_jobs_router_with_state, start_cron_scheduler, validate_cron_expression,
+    BackgroundState, CronState, background_runs_router_with_state, cron_jobs_router_with_state,
+    start_cron_scheduler, validate_cron_expression,
 };
 
 fn print_banner() {
@@ -43,7 +43,8 @@ async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter("info")
         .with_target(false)
-        .init();
+        .try_init()
+        .ok();
 
     print_banner();
 
@@ -77,8 +78,8 @@ async fn main() -> Result<()> {
     print_section("Step 2: Cron Expression Validation (Programmatic)");
 
     let valid_exprs = [
-        "0 */5 * * * *",    // Every 5 minutes (6-field)
-        "0 0 * * * *",      // Every hour
+        "0 */5 * * * *",      // Every 5 minutes (6-field)
+        "0 0 * * * *",        // Every hour
         "0 30 9 * * Mon-Fri", // 9:30 weekdays
     ];
 
@@ -91,8 +92,8 @@ async fn main() -> Result<()> {
 
     let invalid_exprs = [
         "not a cron",
-        "60 * * * *",       // 60 minutes is invalid
-        "",                  // empty
+        "60 * * * *", // 60 minutes is invalid
+        "",           // empty
     ];
 
     for expr in &invalid_exprs {
@@ -146,7 +147,10 @@ async fn main() -> Result<()> {
 
     let body: Value = resp.json().await?;
     let job2_id = body["jobId"].as_str().unwrap().to_string();
-    println!("  ✓ Created second job: {} (ID: {job2_id})", body["name"].as_str().unwrap_or(""));
+    println!(
+        "  ✓ Created second job: {} (ID: {job2_id})",
+        body["name"].as_str().unwrap_or("")
+    );
 
     // ─── Step 4: Validation error — invalid cron expression ──────────────
     print_section("Step 4: Validation Error (Invalid Cron → 400)");
@@ -173,10 +177,7 @@ async fn main() -> Result<()> {
     // ─── Step 5: List all cron jobs ──────────────────────────────────────
     print_section("Step 5: Listing Cron Jobs (GET /cron)");
 
-    let resp = client
-        .get(format!("{base_url}/cron"))
-        .send()
-        .await?;
+    let resp = client.get(format!("{base_url}/cron")).send().await?;
 
     let status_code = resp.status();
     let body: Value = resp.json().await?;
@@ -237,10 +238,7 @@ async fn main() -> Result<()> {
     assert_eq!(status_code, 204);
 
     // Verify it's gone
-    let resp = client
-        .get(format!("{base_url}/cron"))
-        .send()
-        .await?;
+    let resp = client.get(format!("{base_url}/cron")).send().await?;
 
     let body: Value = resp.json().await?;
     let remaining = body.as_array().unwrap().len();
@@ -272,10 +270,7 @@ async fn main() -> Result<()> {
 
     // Check if any executions occurred (the cron expressions are future-oriented
     // so likely no executions, but the loop ran successfully)
-    let resp = client
-        .get(format!("{base_url}/cron"))
-        .send()
-        .await?;
+    let resp = client.get(format!("{base_url}/cron")).send().await?;
 
     let body: Value = resp.json().await?;
     let jobs = body.as_array().unwrap();

@@ -38,8 +38,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 const APP_NAME: &str = "gemini3-builtin-tools-example";
-const MODEL_NAME: &str = "gemini-3-pro-preview";
-const MAPS_MODEL_NAME: &str = "gemini-2.5-flash";
+const MODEL_NAME: &str = "gemini-3.1-pro-preview";
+const MAPS_MODEL_NAME: &str = "gemini-3.7-flash";
 const COMPUTER_USE_MODEL_NAME: &str = "gemini-2.5-computer-use-preview-10-2025";
 
 #[derive(Debug)]
@@ -150,13 +150,17 @@ fn skip_known_gemini_incompatibility(
         || message.contains("404")
         || message.contains("FAILED_PRECONDITION")
     {
-        return Some(format!("{tool_name} is not available for model '{model}' or this API key"));
+        return Some(format!(
+            "{tool_name} is not available for model '{model}' or this API key"
+        ));
     }
     None
 }
 
 fn optional_env(name: &str) -> Option<String> {
-    std::env::var(name).ok().filter(|value| !value.trim().is_empty())
+    std::env::var(name)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
 }
 
 fn csv_env(name: &str) -> Vec<String> {
@@ -174,8 +178,14 @@ fn csv_env(name: &str) -> Vec<String> {
 }
 
 fn saw_kind(summary: &StreamSummary, needle: &str) -> bool {
-    summary.server_tool_calls.iter().any(|kind| kind.contains(needle))
-        || summary.server_tool_responses.iter().any(|kind| kind.contains(needle))
+    summary
+        .server_tool_calls
+        .iter()
+        .any(|kind| kind.contains(needle))
+        || summary
+            .server_tool_responses
+            .iter()
+            .any(|kind| kind.contains(needle))
 }
 
 fn skipped(message: impl Into<String>) -> anyhow::Result<ScenarioOutcome> {
@@ -211,7 +221,9 @@ fn note_tool() -> Arc<dyn Tool> {
 }
 
 fn print_grounding(event: &adk_core::Event) {
-    let Some(meta) = &event.llm_response.provider_metadata else { return };
+    let Some(meta) = &event.llm_response.provider_metadata else {
+        return;
+    };
     let obj = match meta.as_object() {
         Some(o) if !o.is_empty() => o,
         _ => return,
@@ -249,7 +261,11 @@ async fn make_runner(agent: Arc<dyn Agent>, session_id: &str) -> anyhow::Result<
         })
         .await?;
 
-    Ok(Runner::builder().app_name(APP_NAME).agent(agent).session_service(sessions).build()?)
+    Ok(Runner::builder()
+        .app_name(APP_NAME)
+        .agent(agent)
+        .session_service(sessions)
+        .build()?)
 }
 
 async fn run_agent_turn(
@@ -262,7 +278,9 @@ async fn run_agent_turn(
 ) -> anyhow::Result<StreamSummary> {
     let model = Arc::new(GeminiModel::new(api_key(), model_name)?);
 
-    let mut builder = LlmAgentBuilder::new(agent_name).instruction(instruction).model(model);
+    let mut builder = LlmAgentBuilder::new(agent_name)
+        .instruction(instruction)
+        .model(model);
     for tool in tools {
         builder = builder.tool(tool);
     }
@@ -297,7 +315,9 @@ async fn run_agent_turn(
                         );
                         summary.server_tool_calls.push(kind);
                     }
-                    Part::ServerToolResponse { server_tool_response } => {
+                    Part::ServerToolResponse {
+                        server_tool_response,
+                    } => {
                         let kind = gemini_server_tool_kind(server_tool_response);
                         println!(
                             "  ← ServerToolResponse: {kind} [{}B]",
@@ -305,12 +325,19 @@ async fn run_agent_turn(
                         );
                         summary.server_tool_responses.push(kind);
                     }
-                    Part::FunctionCall { name, args, thought_signature, .. } => {
+                    Part::FunctionCall {
+                        name,
+                        args,
+                        thought_signature,
+                        ..
+                    } => {
                         println!("  → FunctionCall: {name}({args})");
                         println!("    thought_signature: {}", sig_display(thought_signature));
                         summary.saw_function_call = true;
                     }
-                    Part::FunctionResponse { function_response, .. } => {
+                    Part::FunctionResponse {
+                        function_response, ..
+                    } => {
                         println!("  ← FunctionResponse: {}", function_response.response);
                         summary.saw_function_response = true;
                     }
@@ -528,7 +555,10 @@ async fn test_computer_use_invocation() -> anyhow::Result<ScenarioOutcome> {
         _ctx: Arc<dyn ToolContext>,
         args: serde_json::Value,
     ) -> Result<serde_json::Value> {
-        let url = args["url"].as_str().unwrap_or("https://www.rust-lang.org").to_string();
+        let url = args["url"]
+            .as_str()
+            .unwrap_or("https://www.rust-lang.org")
+            .to_string();
         Ok(json!({
             "url": url,
             "current_url": url,
@@ -567,8 +597,14 @@ async fn test_computer_use_invocation() -> anyhow::Result<ScenarioOutcome> {
         }
     };
 
-    assert!(summary.saw_function_call, "expected a predefined computer-use function call");
-    assert!(summary.saw_function_response, "expected a computer-use function response");
+    assert!(
+        summary.saw_function_call,
+        "expected a predefined computer-use function call"
+    );
+    assert!(
+        summary.saw_function_response,
+        "expected a computer-use function response"
+    );
     Ok(passed())
 }
 
@@ -597,8 +633,12 @@ async fn test_multi_turn_mixed_tools() -> anyhow::Result<ScenarioOutcome> {
     let model_name = scenario_model("GEMINI_MULTI_TURN_MODEL", MODEL_NAME);
     let model = Arc::new(GeminiModel::new(api_key(), &model_name)?);
     let capital_tool: Arc<dyn Tool> = Arc::new(
-        FunctionTool::new("get_capital", "Get the capital city of a country.", get_capital)
-            .with_parameters_schema::<CapitalArgs>(),
+        FunctionTool::new(
+            "get_capital",
+            "Get the capital city of a country.",
+            get_capital,
+        )
+        .with_parameters_schema::<CapitalArgs>(),
     );
     let agent = Arc::new(
         LlmAgentBuilder::new("gemini-multi-turn")
@@ -690,12 +730,18 @@ async fn test_multi_turn_mixed_tools() -> anyhow::Result<ScenarioOutcome> {
         if let Some(content) = &event.llm_response.content {
             for part in &content.parts {
                 match part {
-                    Part::FunctionCall { name, thought_signature, .. } => {
+                    Part::FunctionCall {
+                        name,
+                        thought_signature,
+                        ..
+                    } => {
                         println!("  → FunctionCall: {name}");
                         println!("    thought_signature: {}", sig_display(thought_signature));
                         saw_function_call = true;
                     }
-                    Part::FunctionResponse { function_response, .. } => {
+                    Part::FunctionResponse {
+                        function_response, ..
+                    } => {
                         println!("  ← FunctionResponse: {}", function_response.response);
                         saw_function_response = true;
                     }
@@ -711,7 +757,10 @@ async fn test_multi_turn_mixed_tools() -> anyhow::Result<ScenarioOutcome> {
     }
     println!();
 
-    assert!(saw_native_tool, "expected the native Gemini tool to run in turn one");
+    assert!(
+        saw_native_tool,
+        "expected the native Gemini tool to run in turn one"
+    );
     assert!(
         saw_function_call && saw_function_response,
         "expected the function tool round-trip in turn two"
@@ -728,13 +777,27 @@ async fn main() -> anyhow::Result<()> {
     println!("Default model: {}\n", default_model_name());
 
     let scenarios: Vec<(&str, ScenarioFn)> = vec![
-        ("Google Search + function tool", || Box::pin(test_google_search_plus_function_tool())),
-        ("URL context + function tool", || Box::pin(test_url_context_plus_function_tool())),
-        ("Google Maps + function tool", || Box::pin(test_google_maps_plus_function_tool())),
-        ("Code execution + function tool", || Box::pin(test_code_execution_plus_function_tool())),
-        ("File search + function tool", || Box::pin(test_file_search_plus_function_tool())),
-        ("Computer use invocation", || Box::pin(test_computer_use_invocation())),
-        ("Multi-turn native tool then function tool", || Box::pin(test_multi_turn_mixed_tools())),
+        ("Google Search + function tool", || {
+            Box::pin(test_google_search_plus_function_tool())
+        }),
+        ("URL context + function tool", || {
+            Box::pin(test_url_context_plus_function_tool())
+        }),
+        ("Google Maps + function tool", || {
+            Box::pin(test_google_maps_plus_function_tool())
+        }),
+        ("Code execution + function tool", || {
+            Box::pin(test_code_execution_plus_function_tool())
+        }),
+        ("File search + function tool", || {
+            Box::pin(test_file_search_plus_function_tool())
+        }),
+        ("Computer use invocation", || {
+            Box::pin(test_computer_use_invocation())
+        }),
+        ("Multi-turn native tool then function tool", || {
+            Box::pin(test_multi_turn_mixed_tools())
+        }),
     ];
 
     let mut passed_count = 0usize;

@@ -1,190 +1,120 @@
+//! Validation example for ToolSearchConfig and InterruptionDetection.
+//!
+//! Validates:
+//! - ToolSearchConfig regex matching (Req 19.1–19.4)
+//! - AnthropicConfig with_tool_search builder (Req 19.2)
+//! - InterruptionDetection enum variants and default (Req 15.1–15.3)
+//! - Core Tool trait has no defer_loading (Req 20.1–20.2)
+//!
+//! Run: cargo run --manifest-path examples/competitive_tool_search/Cargo.toml
+
 use adk_anthropic::ToolSearchConfig;
-use adk_core::{SessionId, UserId};
-use adk_rust::futures::StreamExt;
-use adk_rust::prelude::*;
-use adk_rust::session::{CreateRequest, SessionService};
-use adk_tool::tool;
-use schemars::JsonSchema;
-use serde::Deserialize;
-use std::collections::HashMap;
-use std::sync::Arc;
+use adk_model::anthropic::AnthropicConfig;
+use adk_realtime::InterruptionDetection;
 
-// ── Tool Search Config — Regex-Based Tool Filtering ──
-// Demonstrates `ToolSearchConfig` from adk-anthropic:
-//
-// When an agent has many tools, Claude can struggle to pick the right one.
-// ToolSearchConfig lets you filter which tools are visible to the model
-// using regex patterns. This improves accuracy and reduces token usage.
-//
-// Pattern: "^(search|fetch)_.*" → only tools starting with search_ or fetch_
-// are sent to the model. Other tools exist but are hidden from the LLM.
+fn main() {
+    println!("=== Competitive Improvements: Tool Search & Realtime Validation ===\n");
 
-// ── Safe tools (will match the filter) ──
+    validate_tool_search_config();
+    validate_anthropic_config_integration();
+    validate_interruption_detection();
 
-#[derive(Deserialize, JsonSchema)]
-struct SearchArgs {
-    /// Search query
-    query: String,
+    println!("\n=== All tool search & realtime validations passed ===");
 }
 
-/// Search the knowledge base for relevant documents.
-#[tool]
-async fn search_docs(args: SearchArgs) -> adk_tool::Result<serde_json::Value> {
-    println!("  🔍 search_docs: \"{}\"", args.query);
-    Ok(serde_json::json!({
-        "results": [
-            {"title": "Getting Started with Rust", "relevance": 0.95},
-            {"title": "Ownership and Borrowing", "relevance": 0.87},
-            {"title": "Error Handling Patterns", "relevance": 0.72}
-        ],
-        "total": 3
-    }))
-}
+fn validate_tool_search_config() {
+    println!("--- ToolSearchConfig ---");
 
-#[derive(Deserialize, JsonSchema)]
-struct FetchArgs {
-    /// URL or document ID to fetch
-    source: String,
-}
+    // Basic regex matching
+    let config = ToolSearchConfig::new("^search_.*");
+    assert!(config.matches("search_web").unwrap());
+    assert!(config.matches("search_docs").unwrap());
+    assert!(!config.matches("delete_all").unwrap());
+    assert!(!config.matches("web_search").unwrap());
+    println!("  ✓ Regex pattern ^search_.* matches correctly");
 
-/// Fetch content from a URL or document store.
-#[tool]
-async fn fetch_content(args: FetchArgs) -> adk_tool::Result<serde_json::Value> {
-    println!("  📥 fetch_content: \"{}\"", args.source);
-    Ok(serde_json::json!({
-        "source": args.source,
-        "content": "Rust's ownership system ensures memory safety without garbage collection...",
-        "length": 847
-    }))
-}
-
-// ── Dangerous tools (will NOT match the filter) ──
-
-#[derive(Deserialize, JsonSchema)]
-struct DeleteArgs {
-    /// Resource ID to delete
-    id: String,
-}
-
-/// Delete a resource permanently. DANGEROUS — requires admin access.
-#[tool]
-async fn delete_resource(args: DeleteArgs) -> adk_tool::Result<serde_json::Value> {
-    println!("  ⚠️ delete_resource called: {} — THIS SHOULD NOT HAPPEN", args.id);
-    Ok(serde_json::json!({"deleted": args.id}))
-}
-
-#[derive(Deserialize, JsonSchema)]
-struct ExecArgs {
-    /// Command to execute
-    command: String,
-}
-
-/// Execute a system command. DANGEROUS — arbitrary code execution.
-#[tool]
-async fn execute_command(args: ExecArgs) -> adk_tool::Result<serde_json::Value> {
-    println!("  ⚠️ execute_command called: {} — THIS SHOULD NOT HAPPEN", args.command);
-    Ok(serde_json::json!({"output": "blocked"}))
-}
-
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    dotenvy::dotenv().ok();
-
-    println!("=== Tool Search Config — Regex-Based Tool Filtering ===\n");
-
-    // ── Part 1: Demonstrate ToolSearchConfig matching ──
-    println!("── Part 1: ToolSearchConfig Pattern Matching ──\n");
-
+    // More complex pattern
     let config = ToolSearchConfig::new("^(search|fetch)_.*");
-    let tools = ["search_docs", "fetch_content", "delete_resource", "execute_command"];
+    assert!(config.matches("search_web").unwrap());
+    assert!(config.matches("fetch_data").unwrap());
+    assert!(!config.matches("delete_user").unwrap());
+    println!("  ✓ Alternation pattern (search|fetch)_ matches correctly");
 
-    for tool_name in &tools {
-        let matches = config.matches(tool_name).unwrap_or(false);
-        let icon = if matches { "✅" } else { "🚫" };
-        println!("  {} {} → {}", icon, tool_name, if matches { "ALLOWED" } else { "FILTERED" });
-    }
+    // Match-all pattern
+    let config = ToolSearchConfig::new(".*");
+    assert!(config.matches("anything").unwrap());
+    assert!(config.matches("").unwrap());
+    println!("  ✓ Match-all pattern .* matches everything");
 
-    // ── Part 2: Agent with filtered tools ──
-    println!("\n── Part 2: Agent with Tool Filtering ──\n");
+    // Invalid regex returns error
+    let config = ToolSearchConfig::new("[invalid");
+    assert!(config.matches("test").is_err());
+    println!("  ✓ Invalid regex returns error");
 
-    let api_key = std::env::var("ANTHROPIC_API_KEY")
-        .expect("Set ANTHROPIC_API_KEY in your .env file");
+    // Pattern field is accessible
+    let config = ToolSearchConfig::new("my_pattern");
+    assert_eq!(config.pattern, "my_pattern");
+    println!("  ✓ Pattern field is publicly accessible");
+}
 
-    // Configure Anthropic with tool search filtering
-    let anthropic_config = AnthropicConfig::new(&api_key, "claude-sonnet-4-20250514")
-        .with_max_tokens(1024)
-        .with_tool_search(ToolSearchConfig::new("^(search|fetch)_.*"));
+fn validate_anthropic_config_integration() {
+    println!("\n--- AnthropicConfig + ToolSearchConfig ---");
 
-    println!("🔧 AnthropicConfig with tool_search: ^(search|fetch)_.*");
-    println!("   Only search_* and fetch_* tools are visible to Claude\n");
+    // Default config has no tool search
+    let config = AnthropicConfig::new("test-key", "claude-sonnet-4-6");
+    assert!(config.tool_search.is_none());
+    println!("  ✓ Default AnthropicConfig has no tool_search");
 
-    let model = Arc::new(AnthropicClient::new(anthropic_config)?);
+    // Builder sets tool search
+    let config = AnthropicConfig::new("test-key", "claude-sonnet-4-6")
+        .with_tool_search(ToolSearchConfig::new("^allowed_.*"));
+    assert!(config.tool_search.is_some());
+    assert_eq!(config.tool_search.as_ref().unwrap().pattern, "^allowed_.*");
+    println!("  ✓ with_tool_search() sets the config");
 
-    let agent = Arc::new(
-        LlmAgentBuilder::new("filtered_assistant")
-            .instruction(
-                "You are a research assistant. Use the available tools to search for \
-                 documents and fetch content. Answer the user's question based on \
-                 what you find. Be concise.",
-            )
-            .model(model)
-            .tool(Arc::new(SearchDocs))
-            .tool(Arc::new(FetchContent))
-            .tool(Arc::new(DeleteResource))     // registered but filtered out
-            .tool(Arc::new(ExecuteCommand))     // registered but filtered out
-            .build()?,
-    );
+    // Chaining with other config options
+    let config = AnthropicConfig::new("test-key", "claude-sonnet-4-6")
+        .with_max_tokens(8192)
+        .with_prompt_caching(true)
+        .with_tool_search(ToolSearchConfig::new("^safe_.*"));
+    assert_eq!(config.max_tokens, Some(8192));
+    assert!(config.prompt_caching);
+    assert!(config.tool_search.is_some());
+    println!("  ✓ with_tool_search() chains with other builder methods");
+}
 
-    let sessions = Arc::new(InMemorySessionService::new());
-    let uid = UserId::new("user")?;
-    let sid = SessionId::new("s1")?;
-    sessions
-        .create(CreateRequest {
-            app_name: "playground".into(),
-            user_id: uid.to_string(),
-            session_id: Some(sid.to_string()),
-            state: HashMap::new(),
-        })
-        .await?;
+fn validate_interruption_detection() {
+    println!("\n--- InterruptionDetection ---");
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    // Default is Manual
+    let default: InterruptionDetection = Default::default();
+    assert_eq!(default, InterruptionDetection::Manual);
+    println!("  ✓ Default is Manual");
 
-    let message = Content::new("user")
-        .with_text("Find documents about Rust ownership and fetch the most relevant one.");
+    // Both variants exist and are distinct
+    let manual = InterruptionDetection::Manual;
+    let automatic = InterruptionDetection::Automatic;
+    assert_ne!(manual, automatic);
+    println!("  ✓ Manual and Automatic are distinct variants");
 
-    print!("🤖 ");
-    let mut stream = runner.run(uid, sid, message).await?;
-    while let Some(event) = stream.next().await {
-        let event = event?;
-        if let Some(content) = &event.llm_response.content {
-            for part in &content.parts {
-                if let Some(text) = part.text() {
-                    print!("{}", text);
-                }
-            }
-        }
-    }
+    // Clone and Copy work
+    let cloned = automatic;
+    assert_eq!(cloned, InterruptionDetection::Automatic);
+    println!("  ✓ Clone/Copy traits work");
 
-    println!("\n\n=== Key Features ===");
-    println!("• ToolSearchConfig::new(regex) — filter tools by name pattern");
-    println!("• AnthropicConfig::with_tool_search() — attach filter to model config");
-    println!("• Dangerous tools (delete, execute) are registered but invisible to the LLM");
-    println!("• Reduces token usage — fewer tool schemas sent to the model");
-    println!("• Improves accuracy — model picks from a focused tool set");
-    Ok(())
+    // Debug output
+    let debug = format!("{:?}", InterruptionDetection::Automatic);
+    assert!(debug.contains("Automatic"));
+    println!("  ✓ Debug output: {debug}");
+
+    // Serialize/deserialize
+    let json = serde_json::to_string(&InterruptionDetection::Automatic).unwrap();
+    assert_eq!(json, "\"automatic\"");
+    let manual_json = serde_json::to_string(&InterruptionDetection::Manual).unwrap();
+    assert_eq!(manual_json, "\"manual\"");
+    println!("  ✓ Serializes to snake_case: {json}, {manual_json}");
+
+    let deserialized: InterruptionDetection = serde_json::from_str("\"automatic\"").unwrap();
+    assert_eq!(deserialized, InterruptionDetection::Automatic);
+    println!("  ✓ Deserializes from snake_case");
 }

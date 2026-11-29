@@ -1,5 +1,5 @@
 use adk_rust::graph::{AgentNode, ExecutionConfig};
-use adk_rust::graph::{NodeOutput, StateGraph, END, START};
+use adk_rust::graph::{END, START, StateGraph};
 use adk_rust::prelude::*;
 use serde_json::json;
 use std::collections::HashMap;
@@ -26,8 +26,7 @@ async fn main() -> anyhow::Result<()> {
 
     // Summarizer: standard mode, concise output
     let summarizer_model = Arc::new(AnthropicClient::new(
-        AnthropicConfig::new(&api_key, "claude-sonnet-4-20250514")
-            .with_max_tokens(1024),
+        AnthropicConfig::new(&api_key, "claude-sonnet-4-20250514").with_max_tokens(1024),
     )?);
 
     println!("=== Anthropic Extended Thinking — Graph Pipeline ===");
@@ -84,8 +83,11 @@ async fn main() -> anyhow::Result<()> {
                     }
                 }
             }
-            println!("\n  🧠 Thinker produced {} thinking blocks, {} chars of analysis",
-                thinking_tokens, analysis.len());
+            println!(
+                "\n  🧠 Thinker produced {} thinking blocks, {} chars of analysis",
+                thinking_tokens,
+                analysis.len()
+            );
             updates.insert("analysis".to_string(), json!(analysis));
             updates
         });
@@ -125,9 +127,11 @@ async fn main() -> anyhow::Result<()> {
     let mut input = HashMap::new();
     input.insert(
         "question".to_string(),
-        json!("Should a startup building a real-time collaborative editor use CRDTs or \
+        json!(
+            "Should a startup building a real-time collaborative editor use CRDTs or \
                Operational Transform? Consider latency, complexity, offline support, \
-               and team size (3 engineers)."),
+               and team size (3 engineers)."
+        ),
     );
 
     println!("❓ Question: CRDTs vs Operational Transform for a collaborative editor\n");

@@ -15,7 +15,7 @@
 //!
 //! ## Prerequisites
 //!
-//! - `GOOGLE_API_KEY` environment variable set (for the LLM provider)
+//! - `OPENAI_API_KEY` environment variable set (for the LLM provider)
 //! - `SECRET_API_TOKEN` environment variable set (the secret to retrieve)
 //!
 //! ## Run
@@ -91,7 +91,8 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     println!("╔══════════════════════════════════════════╗");
     println!("║  Secret Provider — ADK-Rust v0.8.0       ║");
@@ -99,7 +100,7 @@ async fn main() -> anyhow::Result<()> {
 
     // Verify the LLM key is available (not used for inference in this example,
     // but listed as a prerequisite for consistency with other examples).
-    let _api_key = require_env("GOOGLE_API_KEY")?;
+    let _api_key = require_env("OPENAI_API_KEY")?;
 
     // -----------------------------------------------------------------------
     // Step 1: Create the base EnvSecretProvider
@@ -118,7 +119,10 @@ async fn main() -> anyhow::Result<()> {
     // NOTE: Never log secret values — only log success/failure status.
     match base_provider.get_secret("api_token").await {
         Ok(_) => {
-            println!("  ✓ Retrieved secret 'api_token' ({} bytes)", "api_token".len());
+            println!(
+                "  ✓ Retrieved secret 'api_token' ({} bytes)",
+                "api_token".len()
+            );
         }
         Err(e) => {
             println!("  ⚠ Could not retrieve 'api_token': {e}");
@@ -151,7 +155,9 @@ async fn main() -> anyhow::Result<()> {
     // Second call — cache hit, returns immediately without calling inner.
     let result2 = cached_provider.get_secret("api_token").await;
     match &result2 {
-        Ok(_) => println!("  Call 2 (cache hit):  secret retrieved  ← returned from cache, no inner call"),
+        Ok(_) => println!(
+            "  Call 2 (cache hit):  secret retrieved  ← returned from cache, no inner call"
+        ),
         Err(e) => println!("  Call 2 (cache hit): error — {e}"),
     }
 
@@ -197,7 +203,9 @@ async fn main() -> anyhow::Result<()> {
     ));
     let _service = std::sync::Arc::new(SecretServiceAdapter::new(adapter_provider));
     println!("  ✓ Created SecretServiceAdapter");
-    println!("    → Wire into runner: ctx = InvocationContext::new(...)?.with_secret_service(service)");
+    println!(
+        "    → Wire into runner: ctx = InvocationContext::new(...)?.with_secret_service(service)"
+    );
     println!("    → Tools call: ctx.get_secret(\"api_token\").await");
 
     // -----------------------------------------------------------------------

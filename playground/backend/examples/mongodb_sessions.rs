@@ -4,10 +4,11 @@
 // Demonstrates: auto-index creation, nested document state,
 // schema-free evolution, CRUD operations, and agent memory.
 //
-// Requires: MONGODB_URL (+ GOOGLE_API_KEY for agent demo)
+// Requires: MONGODB_URL (+ OPENAI_API_KEY for agent demo)
 
 use adk_core::{SessionId, UserId};
 use adk_rust::futures::StreamExt;
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use adk_rust::session::{
     CreateRequest, DeleteRequest, GetRequest, ListRequest, MongoSessionService, SessionService,
@@ -104,8 +105,11 @@ async fn main() -> anyhow::Result<()> {
     // ── Run agent with MongoDB-backed sessions ──
     println!("## Agent with MongoDB Memory\n");
 
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     let agent = Arc::new(
         LlmAgentBuilder::new("mongo_agent")
@@ -119,22 +123,11 @@ async fn main() -> anyhow::Result<()> {
 
     let sessions_arc: Arc<dyn SessionService> = Arc::new(service);
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "mongo-demo".into(),
-        agent,
-        session_service: sessions_arc.clone(),
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("mongo-demo")
+        .agent(agent)
+        .session_service(sessions_arc.clone())
+        .build()?;
 
     let msg = Content::new("user").with_text(
         "I'm looking for a birthday gift for someone who loves cooking. Budget around $50-80.",
@@ -203,7 +196,9 @@ async fn main() -> anyhow::Result<()> {
     println!("✅ All test sessions deleted\n");
 
     println!("---\n");
-    println!("**MongoDB strengths:** Schema flexibility, nested documents, arrays as first-class citizens, horizontal scaling, TTL indexes.");
+    println!(
+        "**MongoDB strengths:** Schema flexibility, nested documents, arrays as first-class citizens, horizontal scaling, TTL indexes."
+    );
 
     Ok(())
 }

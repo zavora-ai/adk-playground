@@ -29,16 +29,15 @@ async fn main() -> anyhow::Result<()> {
     println!("═══════════════════════════════════════════════════");
     println!();
 
-    let api_key = std::env::var("OPENAI_API_KEY")
-        .expect("OPENAI_API_KEY must be set — see .env.example");
+    let api_key =
+        std::env::var("OPENAI_API_KEY").expect("OPENAI_API_KEY must be set — see .env.example");
 
     let poll_interval = std::env::var("POLL_INTERVAL_SECS")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(DEFAULT_POLL_INTERVAL_SECS);
 
-    let model = std::env::var("DEEP_RESEARCH_MODEL")
-        .unwrap_or_else(|_| DEFAULT_MODEL.to_string());
+    let model = std::env::var("DEEP_RESEARCH_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.to_string());
 
     // Deep research models automatically enable background mode —
     // no explicit `background: true` needed in extensions.
@@ -143,10 +142,11 @@ async fn main() -> anyhow::Result<()> {
                 break;
             }
             "failed" => {
-                let error_code =
-                    poll_result.error_code.as_deref().unwrap_or("unknown");
-                let error_message =
-                    poll_result.error_message.as_deref().unwrap_or("No error message");
+                let error_code = poll_result.error_code.as_deref().unwrap_or("unknown");
+                let error_message = poll_result
+                    .error_message
+                    .as_deref()
+                    .unwrap_or("No error message");
                 println!("❌ Research failed!");
                 println!("   Error code: {error_code}");
                 println!("   Error message: {error_message}");
@@ -201,10 +201,7 @@ fn print_research_output(response: &LlmResponse) {
                                 .get("title")
                                 .and_then(|v| v.as_str())
                                 .unwrap_or("Untitled");
-                            let url = citation
-                                .get("url")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("");
+                            let url = citation.get("url").and_then(|v| v.as_str()).unwrap_or("");
                             println!("  [{}] {title}", i + 1);
                             if !url.is_empty() {
                                 println!("      {url}");

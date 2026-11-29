@@ -1,5 +1,6 @@
 use adk_rust::graph::{AgentNode, ExecutionConfig};
-use adk_rust::graph::{NodeOutput, StateGraph, END, START};
+use adk_rust::graph::{END, START, StateGraph};
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use serde_json::json;
 use std::collections::HashMap;
@@ -14,8 +15,11 @@ use std::sync::Arc;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     println!("=== Graph: LLM Conditional Routing ===\n");
 
@@ -76,13 +80,21 @@ async fn main() -> anyhow::Result<()> {
             let mut text = String::new();
             for event in events {
                 if let Some(c) = event.content() {
-                    for p in &c.parts { if let Some(t) = p.text() { text.push_str(t); } }
+                    for p in &c.parts {
+                        if let Some(t) = p.text() {
+                            text.push_str(t);
+                        }
+                    }
                 }
             }
             let lower = text.to_lowercase().trim().to_string();
-            let priority = if lower.contains("high") { "high" }
-                else if lower.contains("medium") { "medium" }
-                else { "low" };
+            let priority = if lower.contains("high") {
+                "high"
+            } else if lower.contains("medium") {
+                "medium"
+            } else {
+                "low"
+            };
             println!("🏷️  Classifier → {}", priority);
             updates.insert("priority".to_string(), json!(priority));
             updates
@@ -92,17 +104,26 @@ async fn main() -> anyhow::Result<()> {
         AgentNode::new(agent)
             .with_input_mapper(|state| {
                 let msg = state.get("message").and_then(|v| v.as_str()).unwrap_or("");
-                Content::new("user").with_text(format!("Respond to this support message:\n\n{}", msg))
+                Content::new("user")
+                    .with_text(format!("Respond to this support message:\n\n{}", msg))
             })
             .with_output_mapper(move |events| {
                 let mut updates = HashMap::new();
                 let mut response = String::new();
                 for event in events {
                     if let Some(c) = event.content() {
-                        for p in &c.parts { if let Some(t) = p.text() { response.push_str(t); } }
+                        for p in &c.parts {
+                            if let Some(t) = p.text() {
+                                response.push_str(t);
+                            }
+                        }
                     }
                 }
-                println!("{} Response: {}", emoji, &response[..response.len().min(120)]);
+                println!(
+                    "{} Response: {}",
+                    emoji,
+                    &response[..response.len().min(120)]
+                );
                 updates.insert("response".to_string(), json!(response));
                 updates
             })
@@ -121,7 +142,8 @@ async fn main() -> anyhow::Result<()> {
         .add_conditional_edges(
             "classifier",
             |state| {
-                state.get("priority")
+                state
+                    .get("priority")
                     .and_then(|v| v.as_str())
                     .unwrap_or("low")
                     .to_string()
@@ -139,9 +161,18 @@ async fn main() -> anyhow::Result<()> {
 
     // ── Run three different messages ──
     let messages = [
-        ("🔴", "URGENT: Our production database is down and we're losing customer data every minute!"),
-        ("🟡", "I need help resetting my password — I've been locked out of my account for 2 days"),
-        ("🟢", "Do you have plans to add a dark mode to the dashboard? Would love that feature"),
+        (
+            "🔴",
+            "URGENT: Our production database is down and we're losing customer data every minute!",
+        ),
+        (
+            "🟡",
+            "I need help resetting my password — I've been locked out of my account for 2 days",
+        ),
+        (
+            "🟢",
+            "Do you have plans to add a dark mode to the dashboard? Would love that feature",
+        ),
     ];
 
     for (icon, msg) in messages {
@@ -149,8 +180,14 @@ async fn main() -> anyhow::Result<()> {
         let mut input = HashMap::new();
         input.insert("message".to_string(), json!(msg));
         let result = graph.invoke(input, ExecutionConfig::new("route")).await?;
-        let priority = result.get("priority").and_then(|v| v.as_str()).unwrap_or("?");
-        let response = result.get("response").and_then(|v| v.as_str()).unwrap_or("");
+        let priority = result
+            .get("priority")
+            .and_then(|v| v.as_str())
+            .unwrap_or("?");
+        let response = result
+            .get("response")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
         println!("   Priority: {} | Response: {}\n", priority, response);
     }
 

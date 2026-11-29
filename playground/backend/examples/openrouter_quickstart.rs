@@ -100,22 +100,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent: agent.clone(),
-        session_service: sessions.clone(),
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent.clone())
+        .session_service(sessions.clone())
+        .build()?;
 
     let message = Content::new("user")
         .with_text("Look up Rust and OpenRouter, then compare them in a brief summary.");
@@ -175,22 +164,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let routing_runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent: routing_agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let routing_runner = Runner::builder()
+        .app_name("playground")
+        .agent(routing_agent)
+        .session_service(sessions)
+        .build()?;
 
     println!("Fallback chain: [{model_name}, google/gemma-3-4b-it:free]");
     println!("If the primary model is unavailable, OpenRouter automatically falls back.\n");

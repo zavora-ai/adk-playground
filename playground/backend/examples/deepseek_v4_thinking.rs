@@ -50,22 +50,11 @@ async fn main() -> anyhow::Result<()> {
             .build()?,
     );
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions.clone(),
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions.clone())
+        .build()?;
 
     let message = Content::new("user").with_text("What is the capital of France?");
     print!("  🤖 ");
@@ -85,8 +74,7 @@ async fn main() -> anyhow::Result<()> {
     // ── Part 2: V4 Pro with thinking (high effort) ──
     println!("\n── Part 2: V4 Pro + Thinking (High Effort) ──\n");
 
-    let pro_config = DeepSeekConfig::v4_pro(&api_key)
-        .with_reasoning_effort(ReasoningEffort::High);
+    let pro_config = DeepSeekConfig::v4_pro(&api_key).with_reasoning_effort(ReasoningEffort::High);
 
     let pro = Arc::new(DeepSeekClient::new(pro_config)?);
     println!("  Model: {} (reasoning_effort=high)", pro.name());
@@ -108,25 +96,14 @@ async fn main() -> anyhow::Result<()> {
             .build()?,
     );
 
-    let runner2 = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent: pro_agent,
-        session_service: sessions.clone(),
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner2 = Runner::builder()
+        .app_name("playground")
+        .agent(pro_agent)
+        .session_service(sessions.clone())
+        .build()?;
 
-    let message2 = Content::new("user")
-        .with_text("Is 9.11 greater than 9.8? Explain your reasoning.");
+    let message2 =
+        Content::new("user").with_text("Is 9.11 greater than 9.8? Explain your reasoning.");
 
     let mut stream2 = runner2.run(uid.clone(), sid2, message2).await?;
     while let Some(event) = stream2.next().await {
@@ -149,8 +126,8 @@ async fn main() -> anyhow::Result<()> {
     // ── Part 3: V4 Pro with thinking disabled ──
     println!("\n\n── Part 3: V4 Pro with Thinking Disabled ──\n");
 
-    let no_think_config = DeepSeekConfig::v4_pro(&api_key)
-        .with_thinking_mode(ThinkingMode::Disabled);
+    let no_think_config =
+        DeepSeekConfig::v4_pro(&api_key).with_thinking_mode(ThinkingMode::Disabled);
 
     let no_think = Arc::new(DeepSeekClient::new(no_think_config)?);
     println!("  Model: {} (thinking=disabled)", no_think.name());
@@ -172,22 +149,11 @@ async fn main() -> anyhow::Result<()> {
             .build()?,
     );
 
-    let runner3 = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent: no_think_agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner3 = Runner::builder()
+        .app_name("playground")
+        .agent(no_think_agent)
+        .session_service(sessions)
+        .build()?;
 
     let message3 = Content::new("user").with_text("What is the speed of light in km/s?");
     print!("  🤖 ");

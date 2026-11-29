@@ -24,11 +24,21 @@ struct LookupArgs {
 async fn lookup_concept(args: LookupArgs) -> adk_tool::Result<serde_json::Value> {
     println!("  🔍 Looking up: {}", args.concept);
     let definition = match args.concept.to_lowercase().as_str() {
-        s if s.contains("ownership") => "Rust's ownership system ensures memory safety without a garbage collector. Each value has exactly one owner, and the value is dropped when the owner goes out of scope.",
-        s if s.contains("borrow") => "Borrowing lets you reference data without taking ownership. Immutable borrows (&T) allow multiple readers; mutable borrows (&mut T) allow exactly one writer.",
-        s if s.contains("lifetime") => "Lifetimes are Rust's way of ensuring references don't outlive the data they point to. The compiler uses lifetime annotations to verify reference validity at compile time.",
-        s if s.contains("trait") => "Traits define shared behavior. They're similar to interfaces in other languages but support default implementations, associated types, and can be used as bounds on generics.",
-        s if s.contains("async") => "Async/await in Rust enables non-blocking I/O. Async functions return Futures that are lazily evaluated — they don't execute until polled by a runtime like Tokio.",
+        s if s.contains("ownership") => {
+            "Rust's ownership system ensures memory safety without a garbage collector. Each value has exactly one owner, and the value is dropped when the owner goes out of scope."
+        }
+        s if s.contains("borrow") => {
+            "Borrowing lets you reference data without taking ownership. Immutable borrows (&T) allow multiple readers; mutable borrows (&mut T) allow exactly one writer."
+        }
+        s if s.contains("lifetime") => {
+            "Lifetimes are Rust's way of ensuring references don't outlive the data they point to. The compiler uses lifetime annotations to verify reference validity at compile time."
+        }
+        s if s.contains("trait") => {
+            "Traits define shared behavior. They're similar to interfaces in other languages but support default implementations, associated types, and can be used as bounds on generics."
+        }
+        s if s.contains("async") => {
+            "Async/await in Rust enables non-blocking I/O. Async functions return Futures that are lazily evaluated — they don't execute until polled by a runtime like Tokio."
+        }
         _ => "A fundamental programming concept in Rust's type system.",
     };
     Ok(serde_json::json!({
@@ -44,8 +54,7 @@ async fn main() -> anyhow::Result<()> {
         std::env::var("ANTHROPIC_API_KEY").expect("Set ANTHROPIC_API_KEY in your .env file");
 
     let model = Arc::new(AnthropicClient::new(
-        AnthropicConfig::new(&api_key, "claude-sonnet-4-20250514")
-            .with_max_tokens(1024),
+        AnthropicConfig::new(&api_key, "claude-sonnet-4-20250514").with_max_tokens(1024),
     )?);
 
     let agent = Arc::new(
@@ -72,22 +81,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions)
+        .build()?;
 
     println!("=== Anthropic Streaming — Real-Time Tool Use ===\n");
     println!("Streaming tokens as they arrive + tool calls mid-stream\n");
@@ -117,8 +115,10 @@ async fn main() -> anyhow::Result<()> {
         }
         if let Some(usage) = &event.llm_response.usage_metadata {
             if usage.total_token_count > 0 {
-                println!("\n\n📊 Tokens — input: {}, output: {}",
-                    usage.prompt_token_count, usage.candidates_token_count);
+                println!(
+                    "\n\n📊 Tokens — input: {}, output: {}",
+                    usage.prompt_token_count, usage.candidates_token_count
+                );
             }
         }
     }

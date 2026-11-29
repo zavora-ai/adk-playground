@@ -24,10 +24,8 @@ async fn main() -> anyhow::Result<()> {
     println!("=== Gemini Live — Context Mutation (Session Resumption) ===\n");
 
     let backend = adk_realtime::gemini::GeminiLiveBackend::studio(&api_key);
-    let model = adk_realtime::gemini::GeminiRealtimeModel::new(
-        backend,
-        "gemini-2.0-flash-live-001",
-    );
+    let model =
+        adk_realtime::gemini::GeminiRealtimeModel::new(backend, "gemini-3.1-flash-live-preview");
 
     // ── Phase 1: Tech support agent ──
     let lookup_tool = ToolDefinition::new("lookup_account")
@@ -103,7 +101,10 @@ async fn main() -> anyhow::Result<()> {
 
     match runner.update_session(update).await {
         Ok(()) => println!("✅ Context updated — Phase 2: Billing Agent\n"),
-        Err(e) => println!("⚠️ Context update: {} — continuing with original config\n", e),
+        Err(e) => println!(
+            "⚠️ Context update: {} — continuing with original config\n",
+            e
+        ),
     }
 
     // Ask about an invoice
@@ -146,7 +147,9 @@ async fn collect_response(runner: &RealtimeRunner) -> String {
             }
             _ => {}
         }
-        if count > 300 { break; }
+        if count > 300 {
+            break;
+        }
     }
     text
 }

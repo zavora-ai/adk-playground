@@ -6,8 +6,10 @@
 use adk_core::{SessionId, UserId};
 use adk_rag::{
     Document, EmbeddingProvider, FixedSizeChunker, InMemoryVectorStore, RagConfig, RagPipeline,
+    Scope,
 };
 use adk_rust::futures::StreamExt;
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use adk_rust::session::{CreateRequest, SessionService};
 use adk_tool::tool;
@@ -55,7 +57,11 @@ struct SearchArgs {
 #[tool]
 async fn search_knowledge_base(args: SearchArgs) -> adk_tool::Result<serde_json::Value> {
     let pipeline = PIPELINE.get().unwrap();
-    let results = match pipeline.query(&args.collection, &args.query).await {
+    let results = match pipeline
+        .scoped(Scope::single_tenant())
+        .query(&args.collection, &args.query)
+        .await
+    {
         Ok(r) => r,
         Err(e) => return Ok(serde_json::json!({ "error": e.to_string() })),
     };
@@ -103,54 +109,58 @@ async fn main() -> anyhow::Result<()> {
 
     pipeline.create_collection("engineering").await?;
     pipeline.create_collection("hr-policies").await?;
+    let rag = pipeline.scoped(Scope::single_tenant());
 
     // Ingest engineering docs
-    pipeline.ingest_batch("engineering", &[
-        Document {
-            id: "arch".into(),
-            text: "Our microservices use gRPC for inter-service communication. Each service \
+    rag.ingest_batch("engineering", &[
+        Document::new(
+            "arch",
+            "Our microservices use gRPC for inter-service communication. Each service \
                    owns its database (PostgreSQL or Redis) and exposes a well-defined protobuf API. \
-                   Services are deployed as Docker containers on Kubernetes.".into(),
-            metadata: HashMap::from([("team".into(), "platform".into())]),
-            source_uri: None,
-        },
-        Document {
-            id: "deploy".into(),
-            text: "Deployments use blue-green strategy with automatic rollback on error rate \
+                   Services are deployed as Docker containers on Kubernetes.",
+        )
+        .with_metadata("team", "platform"),
+        Document::new(
+            "deploy",
+            "Deployments use blue-green strategy with automatic rollback on error rate \
                    exceeding 1%. Canary releases target 5% traffic initially. All deployments \
-                   require passing CI/CD pipeline with >80% test coverage.".into(),
-            metadata: HashMap::from([("team".into(), "devops".into())]),
-            source_uri: None,
-        },
+                   require passing CI/CD pipeline with >80% test coverage.",
+        )
+        .with_metadata("team", "devops"),
     ]).await?;
 
     // Ingest HR policies
-    pipeline.ingest_batch("hr-policies", &[
-        Document {
-            id: "pto".into(),
-            text: "Employees receive 20 days PTO per year. Unused PTO carries over up to 5 days. \
+    rag.ingest_batch(
+        "hr-policies",
+        &[
+            Document::new(
+                "pto",
+                "Employees receive 20 days PTO per year. Unused PTO carries over up to 5 days. \
                    Requests require 2 weeks advance notice. Sick leave is separate and unlimited \
-                   with doctor's note after 3 consecutive days.".into(),
-            metadata: HashMap::from([("category".into(), "benefits".into())]),
-            source_uri: None,
-        },
-        Document {
-            id: "remote".into(),
-            text: "Remote work policy: employees may work remotely up to 3 days per week. \
+                   with doctor's note after 3 consecutive days.",
+            )
+            .with_metadata("category", "benefits"),
+            Document::new(
+                "remote",
+                "Remote work policy: employees may work remotely up to 3 days per week. \
                    Full remote requires VP approval. Home office stipend of $500/year available. \
-                   Core hours are 10am-3pm in your local timezone.".into(),
-            metadata: HashMap::from([("category".into(), "workplace".into())]),
-            source_uri: None,
-        },
-    ]).await?;
+                   Core hours are 10am-3pm in your local timezone.",
+            )
+            .with_metadata("category", "workplace"),
+        ],
+    )
+    .await?;
     println!("✓ Ingested docs into 'engineering' and 'hr-policies' collections\n");
 
     // Store pipeline for tool access
     let _ = PIPELINE.set(pipeline.clone());
 
     // ── 2. Build RAG-powered agent ──
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     let agent = Arc::new(
         LlmAgentBuilder::new("rag_agent")
@@ -177,22 +187,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions)
+        .build()?;
 
     // ── 3. Ask the agent ──
     let query = "What's our deployment strategy and how many PTO days do employees get?";

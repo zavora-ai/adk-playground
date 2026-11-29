@@ -39,8 +39,8 @@ async fn main() -> anyhow::Result<()> {
     let base_url = std::env::var("OPEN_RESPONSES_BASE_URL")
         .unwrap_or_else(|_| "https://api.openai.com/v1".to_string());
 
-    let model = std::env::var("OPEN_RESPONSES_MODEL")
-        .unwrap_or_else(|_| "gpt-4.1-nano".to_string());
+    let model =
+        std::env::var("OPEN_RESPONSES_MODEL").unwrap_or_else(|_| "gpt-4.1-nano".to_string());
 
     println!("🔧 Configuration:");
     println!("   Base URL: {base_url}");

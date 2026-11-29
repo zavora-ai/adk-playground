@@ -18,9 +18,8 @@ async fn main() -> anyhow::Result<()> {
         std::env::var("ANTHROPIC_API_KEY").expect("Set ANTHROPIC_API_KEY in your .env file");
 
     let model_name = "claude-sonnet-4-20250514";
-    let client = AnthropicClient::new(
-        AnthropicConfig::new(&api_key, model_name).with_max_tokens(512),
-    )?;
+    let client =
+        AnthropicClient::new(AnthropicConfig::new(&api_key, model_name).with_max_tokens(512))?;
 
     // ── Part 1: Model Discovery ──
     println!("=== Part 1: Model Discovery ===\n");
@@ -41,21 +40,27 @@ async fn main() -> anyhow::Result<()> {
     let user_prompt = "Explain the difference between Box, Rc, and Arc in Rust. \
                        When should I use each one?";
 
-    let request = LlmRequest {
-        model: String::new(),
-        contents: vec![
+    let request = LlmRequest::new(
+        String::new(),
+        vec![
             Content::new("system").with_text(system_prompt),
             Content::new("user").with_text(user_prompt),
         ],
-        config: None,
-        tools: HashMap::new(),
-        previous_response_id: None,
-    };
+    );
 
     let count = client.count_tokens(&request).await?;
-    println!("📏 Pre-flight token count: {} input tokens", count.input_tokens);
-    println!("   System: \"{}\"", &system_prompt[..system_prompt.len().min(60)]);
-    println!("   User:   \"{}\"", &user_prompt[..user_prompt.len().min(60)]);
+    println!(
+        "📏 Pre-flight token count: {} input tokens",
+        count.input_tokens
+    );
+    println!(
+        "   System: \"{}\"",
+        &system_prompt[..system_prompt.len().min(60)]
+    );
+    println!(
+        "   User:   \"{}\"",
+        &user_prompt[..user_prompt.len().min(60)]
+    );
 
     // Estimate cost (Claude Sonnet: $3/M input, $15/M output)
     let est_input_cost = count.input_tokens as f64 * 3.0 / 1_000_000.0;
@@ -87,22 +92,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions)
+        .build()?;
 
     let message = Content::new("user").with_text(user_prompt);
     let mut stream = runner.run(uid, sid, message).await?;
@@ -118,14 +112,18 @@ async fn main() -> anyhow::Result<()> {
         }
         if let Some(usage) = &event.llm_response.usage_metadata {
             if usage.total_token_count > 0 {
-                println!("\n\n📊 Actual usage — input: {}, output: {}, total: {}",
-                    usage.prompt_token_count, usage.candidates_token_count, usage.total_token_count);
+                println!(
+                    "\n\n📊 Actual usage — input: {}, output: {}, total: {}",
+                    usage.prompt_token_count, usage.candidates_token_count, usage.total_token_count
+                );
                 let actual_cost = (usage.prompt_token_count as f64 * 3.0
                     + usage.candidates_token_count as f64 * 15.0)
                     / 1_000_000.0;
                 println!("   Actual cost: ${:.6}", actual_cost);
-                println!("   Pre-flight estimate was {} input tokens (actual: {})",
-                    count.input_tokens, usage.prompt_token_count);
+                println!(
+                    "   Pre-flight estimate was {} input tokens (actual: {})",
+                    count.input_tokens, usage.prompt_token_count
+                );
             }
         }
     }

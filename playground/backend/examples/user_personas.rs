@@ -15,7 +15,7 @@
 //!
 //! ## Prerequisites
 //!
-//! - `GOOGLE_API_KEY` environment variable set (for the Gemini LLM provider)
+//! - `OPENAI_API_KEY` environment variable set (for the OpenAI LLM provider)
 //!
 //! ## Run
 //!
@@ -29,7 +29,7 @@ use std::sync::Arc;
 use adk_core::model::Llm;
 use adk_core::types::Content;
 use adk_eval::personas::{PersonaRegistry, UserSimulator};
-use adk_model::GeminiModel;
+use adk_model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use futures::StreamExt;
 use tracing_subscriber::EnvFilter;
 
@@ -69,8 +69,12 @@ async fn run_conversation(
             )
         })?;
 
-        let user_text =
-            user_message.parts.iter().filter_map(|p| p.text()).collect::<Vec<_>>().join("");
+        let user_text = user_message
+            .parts
+            .iter()
+            .filter_map(|p| p.text())
+            .collect::<Vec<_>>()
+            .join("");
 
         println!("  [Turn {turn}] 🧑 User ({}):", simulator.persona().name);
         println!("    {user_text}\n");
@@ -79,8 +83,9 @@ async fn run_conversation(
 
         // --- Agent turn: send history to the agent model and collect response ---
         let mut agent_contents = vec![
-            Content::new("user")
-                .with_text(format!("You are a helpful coding assistant. {agent_instructions}")),
+            Content::new("user").with_text(format!(
+                "You are a helpful coding assistant. {agent_instructions}"
+            )),
             Content::new("model").with_text("Understood. I'm ready to help."),
         ];
         agent_contents.extend(history.iter().cloned());
@@ -122,13 +127,14 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     println!("╔══════════════════════════════════════════╗");
     println!("║  User Personas — ADK-Rust v0.8.0         ║");
     println!("╚══════════════════════════════════════════╝\n");
 
-    let api_key = require_env("GOOGLE_API_KEY")?;
+    let api_key = require_env("OPENAI_API_KEY")?;
 
     // -----------------------------------------------------------------------
     // Load persona profiles from the personas/ directory
@@ -139,7 +145,10 @@ async fn main() -> anyhow::Result<()> {
     // so we use the CARGO_MANIFEST_DIR or fall back to a relative path.
     let personas_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("personas");
     let registry = PersonaRegistry::load_directory(&personas_dir).map_err(|e| {
-        anyhow::anyhow!("Failed to load personas from {}: {e}", personas_dir.display())
+        anyhow::anyhow!(
+            "Failed to load personas from {}: {e}",
+            personas_dir.display()
+        )
     })?;
 
     let personas = registry.list();
@@ -180,11 +189,15 @@ async fn main() -> anyhow::Result<()> {
         println!("═══════════════════════════════════════════\n");
 
         // Each persona gets its own LLM instance for the simulator
-        let simulator_llm: Arc<dyn Llm> = Arc::new(GeminiModel::new(&api_key, "gemini-2.0-flash")?);
+        let simulator_llm: Arc<dyn Llm> = Arc::new(OpenAIResponsesClient::new(
+            OpenAIResponsesConfig::new(&api_key, "gpt-5.6-luna"),
+        )?);
         let simulator = UserSimulator::new(simulator_llm, (*persona).clone());
 
         // The agent under test also gets its own LLM instance
-        let agent_llm: Arc<dyn Llm> = Arc::new(GeminiModel::new(&api_key, "gemini-2.0-flash")?);
+        let agent_llm: Arc<dyn Llm> = Arc::new(OpenAIResponsesClient::new(
+            OpenAIResponsesConfig::new(&api_key, "gpt-5.6-luna"),
+        )?);
 
         run_conversation(&simulator, agent_llm, agent_instructions).await?;
 
@@ -198,7 +211,10 @@ async fn main() -> anyhow::Result<()> {
     println!("═══════════════════════════════════════════");
     println!("  Summary");
     println!("═══════════════════════════════════════════\n");
-    println!("  The same agent was tested with {} different personas.", personas.len());
+    println!(
+        "  The same agent was tested with {} different personas.",
+        personas.len()
+    );
     println!("  Notice how the conversation style differs:");
     println!("    • The expert persona asks terse, code-focused questions");
     println!("    • The beginner persona asks verbose, exploratory questions");

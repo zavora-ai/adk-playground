@@ -7,8 +7,10 @@
 use adk_core::{SessionId, UserId};
 use adk_rag::{
     Document, EmbeddingProvider, FixedSizeChunker, InMemoryVectorStore, RagConfig, RagPipeline,
+    Scope,
 };
 use adk_rust::futures::StreamExt;
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use adk_rust::session::{CreateRequest, SessionService};
 use adk_tool::tool;
@@ -77,7 +79,11 @@ struct SearchArgs {
 #[tool]
 async fn search_docs(args: SearchArgs) -> adk_tool::Result<serde_json::Value> {
     let pipeline = PIPELINE.get().unwrap();
-    let results = match pipeline.query("languages", &args.query).await {
+    let results = match pipeline
+        .scoped(Scope::single_tenant())
+        .query("languages", &args.query)
+        .await
+    {
         Ok(r) => r,
         Err(e) => return Ok(serde_json::json!({ "error": e.to_string() })),
     };
@@ -135,39 +141,39 @@ async fn main() -> anyhow::Result<()> {
     );
 
     pipeline.create_collection("languages").await?;
-    pipeline.ingest_batch("languages", &[
-        Document {
-            id: "rust".into(),
-            text: "Rust is a systems programming language focused on safety, speed, and concurrency. \
+    pipeline.scoped(Scope::single_tenant()).ingest_batch("languages", &[
+        Document::new(
+            "rust",
+            "Rust is a systems programming language focused on safety, speed, and concurrency. \
                    It achieves memory safety without garbage collection through its ownership system. \
-                   Rust's borrow checker prevents data races at compile time.".into(),
-            metadata: HashMap::from([("paradigm".into(), "systems".into())]),
-            source_uri: None,
-        },
-        Document {
-            id: "python".into(),
-            text: "Python is a high-level interpreted language popular for data science, web development, \
+                   Rust's borrow checker prevents data races at compile time.",
+        )
+        .with_metadata("paradigm", "systems"),
+        Document::new(
+            "python",
+            "Python is a high-level interpreted language popular for data science, web development, \
                    and scripting. It emphasizes readability with significant whitespace. Python has a \
-                   rich ecosystem of libraries like NumPy, Pandas, and TensorFlow.".into(),
-            metadata: HashMap::from([("paradigm".into(), "scripting".into())]),
-            source_uri: None,
-        },
-        Document {
-            id: "go".into(),
-            text: "Go (Golang) is a statically typed language designed at Google for simplicity and \
+                   rich ecosystem of libraries like NumPy, Pandas, and TensorFlow.",
+        )
+        .with_metadata("paradigm", "scripting"),
+        Document::new(
+            "go",
+            "Go (Golang) is a statically typed language designed at Google for simplicity and \
                    efficiency. It features goroutines for lightweight concurrency, a built-in garbage \
-                   collector, and fast compilation. Go excels at building network services and CLIs.".into(),
-            metadata: HashMap::from([("paradigm".into(), "systems".into())]),
-            source_uri: None,
-        },
+                   collector, and fast compilation. Go excels at building network services and CLIs.",
+        )
+        .with_metadata("paradigm", "systems"),
     ]).await?;
     println!("✓ Ingested 3 language docs with TF-IDF embeddings\n");
 
     let _ = PIPELINE.set(pipeline.clone());
 
     // ── 2. Build agent with RAG tool ──
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     let agent = Arc::new(
         LlmAgentBuilder::new("embedder_agent")
@@ -192,22 +198,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions)
+        .build()?;
 
     // ── 3. Ask the agent ──
     let query = "Which language is best for building safe concurrent systems — Rust or Go? Search the docs and compare.";

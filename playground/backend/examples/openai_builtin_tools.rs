@@ -28,8 +28,8 @@ async fn main() -> anyhow::Result<()> {
     println!("═══════════════════════════════════════════════════");
     println!();
 
-    let api_key = std::env::var("OPENAI_API_KEY")
-        .expect("OPENAI_API_KEY must be set — see .env.example");
+    let api_key =
+        std::env::var("OPENAI_API_KEY").expect("OPENAI_API_KEY must be set — see .env.example");
 
     // Create the Responses API client
     let config = OpenAIResponsesConfig::new(&api_key, "gpt-4.1-mini");
@@ -118,9 +118,10 @@ async fn main() -> anyhow::Result<()> {
 
     let request = LlmRequest {
         model: "gpt-4.1-mini".to_string(),
-        contents: vec![Content::new("user").with_text(
-            "What is the current Rust programming language stable version number?",
-        )],
+        contents: vec![
+            Content::new("user")
+                .with_text("What is the current Rust programming language stable version number?"),
+        ],
         config: Some(gen_config),
         tools: Default::default(),
         previous_response_id: None,
@@ -150,8 +151,7 @@ async fn main() -> anyhow::Result<()> {
                 if let Some(output) = openai_meta.get("output") {
                     if let Some(arr) = output.as_array() {
                         for item in arr {
-                            if item.get("type").and_then(|t| t.as_str())
-                                == Some("web_search_call")
+                            if item.get("type").and_then(|t| t.as_str()) == Some("web_search_call")
                             {
                                 println!("🔍 Web search was invoked by the model");
                             }

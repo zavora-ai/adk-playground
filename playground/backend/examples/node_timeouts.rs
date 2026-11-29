@@ -15,7 +15,7 @@
 //!
 //! ## Prerequisites
 //!
-//! - `GOOGLE_API_KEY` environment variable set (for the Gemini LLM provider)
+//! - `OPENAI_API_KEY` environment variable set (for the OpenAI LLM provider)
 //!
 //! ## Run
 //!
@@ -93,18 +93,12 @@ struct GraphNode {
 
 /// Execute a node's work function with wall-clock timeout enforcement.
 /// Returns the outcome including timing and recovery action taken.
-async fn execute_with_wall_clock_timeout<F, Fut>(
-    node: &GraphNode,
-    work: F,
-) -> NodeOutcome
+async fn execute_with_wall_clock_timeout<F, Fut>(node: &GraphNode, work: F) -> NodeOutcome
 where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = String>,
 {
-    let run_limit = node
-        .policy
-        .run_timeout
-        .unwrap_or(Duration::from_secs(300));
+    let run_limit = node.policy.run_timeout.unwrap_or(Duration::from_secs(300));
 
     let start = Instant::now();
     match timeout(run_limit, work()).await {
@@ -135,18 +129,12 @@ where
 /// Execute a node's work function with idle timeout enforcement.
 /// The node must periodically call `progress_handle.report_progress()` to stay alive.
 /// If no progress is reported within `idle_timeout`, the node is terminated.
-async fn execute_with_idle_timeout<F, Fut>(
-    node: &GraphNode,
-    work: F,
-) -> NodeOutcome
+async fn execute_with_idle_timeout<F, Fut>(node: &GraphNode, work: F) -> NodeOutcome
 where
     F: FnOnce(ProgressHandle) -> Fut,
     Fut: std::future::Future<Output = String> + Send + 'static,
 {
-    let idle_limit = node
-        .policy
-        .idle_timeout
-        .unwrap_or(Duration::from_secs(300));
+    let idle_limit = node.policy.idle_timeout.unwrap_or(Duration::from_secs(300));
 
     let (tx, mut rx) = mpsc::channel::<()>(16);
     let handle = ProgressHandle { sender: tx };
@@ -214,10 +202,7 @@ where
     F: FnMut(u32) -> Fut,
     Fut: std::future::Future<Output = String>,
 {
-    let run_limit = node
-        .policy
-        .run_timeout
-        .unwrap_or(Duration::from_secs(300));
+    let run_limit = node.policy.run_timeout.unwrap_or(Duration::from_secs(300));
 
     let overall_start = Instant::now();
 
@@ -238,9 +223,7 @@ where
                     return (
                         NodeOutcome::TimedOut {
                             elapsed: overall_start.elapsed(),
-                            action: format!(
-                                "FAIL — exhausted all {max_attempts} retry attempts"
-                            ),
+                            action: format!("FAIL — exhausted all {max_attempts} retry attempts"),
                         },
                         attempt,
                     );
@@ -276,7 +259,7 @@ fn require_env(name: &str) -> anyhow::Result<String> {
 fn classify_llm_error(err: &anyhow::Error) -> &'static str {
     let msg = err.to_string().to_lowercase();
     if msg.contains("401") || msg.contains("unauthorized") || msg.contains("invalid api key") {
-        "Authentication failed. Check that GOOGLE_API_KEY is valid and not expired."
+        "Authentication failed. Check that OPENAI_API_KEY is valid and not expired."
     } else if msg.contains("429") || msg.contains("rate limit") || msg.contains("quota") {
         "Rate limited. Wait a moment and try again, or check your API quota."
     } else if msg.contains("token") || msg.contains("context length") {
@@ -332,13 +315,14 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     print_banner();
 
-    let api_key = require_env("GOOGLE_API_KEY")?;
-    print_success(&format!("GOOGLE_API_KEY loaded ({} chars)", api_key.len()));
-    print_progress("Using model: gemini-2.5-flash (timeout demo uses simulated nodes)\n");
+    let api_key = require_env("OPENAI_API_KEY")?;
+    print_success(&format!("OPENAI_API_KEY loaded ({} chars)", api_key.len()));
+    print_progress("Using model: gpt-5.6-luna (timeout demo uses simulated nodes)\n");
 
     // ===================================================================
     // Step 1: Configure Timeout Policies for Three Nodes
@@ -435,21 +419,17 @@ async fn main() -> anyhow::Result<()> {
     print_progress("  Attempt 2: sleeps 4s (exceeds 3s limit → timeout)");
     print_progress("  Attempt 3: sleeps 2s (within 3s limit → success!)");
 
-    let (outcome, attempts) = execute_with_retry(
-        &retry_node,
-        3,
-        |attempt| async move {
-            // Simulate progressively faster work on each retry:
-            // Attempt 1: 5s (too slow), Attempt 2: 4s (too slow), Attempt 3: 2s (fast enough)
-            let sleep_duration = match attempt {
-                1 => Duration::from_millis(5000),
-                2 => Duration::from_millis(4000),
-                _ => Duration::from_millis(2000),
-            };
-            tokio::time::sleep(sleep_duration).await;
-            format!("Analysis complete on attempt {attempt}: sentiment=positive, confidence=0.87")
-        },
-    )
+    let (outcome, attempts) = execute_with_retry(&retry_node, 3, |attempt| async move {
+        // Simulate progressively faster work on each retry:
+        // Attempt 1: 5s (too slow), Attempt 2: 4s (too slow), Attempt 3: 2s (fast enough)
+        let sleep_duration = match attempt {
+            1 => Duration::from_millis(5000),
+            2 => Duration::from_millis(4000),
+            _ => Duration::from_millis(2000),
+        };
+        tokio::time::sleep(sleep_duration).await;
+        format!("Analysis complete on attempt {attempt}: sentiment=positive, confidence=0.87")
+    })
     .await;
 
     match &outcome {

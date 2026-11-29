@@ -16,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 use adk_graph::checkpoint::MemoryCheckpointer;
 use adk_graph::functional::{
-    ChatMessage, ExecutionLog, ExpectedType, MessagesValue, MessageRole, ReducedValue,
+    ChatMessage, ExecutionLog, ExpectedType, MessageRole, MessagesValue, ReducedValue,
     StateSchemaValidator, TaskContext, UntrackedValue,
 };
 use adk_graph::state::{State, StateSchema};
@@ -44,7 +44,8 @@ async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter("info")
         .with_target(false)
-        .init();
+        .try_init()
+        .ok();
 
     print_banner();
 
@@ -77,7 +78,10 @@ async fn main() -> Result<()> {
         Some(schema),
     );
 
-    println!("  ✓ TaskContext created with thread_id = {:?}", ctx.thread_id());
+    println!(
+        "  ✓ TaskContext created with thread_id = {:?}",
+        ctx.thread_id()
+    );
     println!("  ✓ MemoryCheckpointer attached");
     println!("  ✓ StateSchema: channels [status, step_count, results]");
     println!("  ✓ Initial state: {:?}", ctx.state());
@@ -101,14 +105,20 @@ async fn main() -> Result<()> {
     // Demonstrate persistence via serialization round-trip
     let serialized = serde_json::to_string(&results)?;
     let deserialized: ReducedValue<String> = serde_json::from_str(&serialized)?;
-    println!("  ✓ Round-trip serialization: {} items preserved", deserialized.len());
+    println!(
+        "  ✓ Round-trip serialization: {} items preserved",
+        deserialized.len()
+    );
     assert_eq!(results.len(), deserialized.len());
 
     // ─── Step 3: UntrackedValue — transient data excluded from checkpoints ──
     print_section("Step 3: UntrackedValue — Transient Data");
 
     let mut cache: UntrackedValue<Vec<String>> = UntrackedValue::new();
-    println!("  ✓ Created UntrackedValue<Vec<String>>, initial: {:?}", cache.get());
+    println!(
+        "  ✓ Created UntrackedValue<Vec<String>>, initial: {:?}",
+        cache.get()
+    );
 
     cache.set(vec![
         "temp_computation_1".to_string(),
@@ -140,7 +150,7 @@ async fn main() -> Result<()> {
         id: "msg-002".to_string(),
         role: MessageRole::Assistant,
         content: "I'll analyze the Q3 report now.".to_string(),
-        metadata: Some(json!({"model": "gemini-2.5-flash"})),
+        metadata: Some(json!({"model": "gemini-3.7-flash"})),
     });
     println!("  ✓ Pushed 2 messages (user + assistant)");
     println!("  ✓ Message count: {}", messages.len());
@@ -150,19 +160,19 @@ async fn main() -> Result<()> {
         id: "msg-002".to_string(),
         role: MessageRole::Assistant,
         content: "Analysis complete: revenue up 12% QoQ.".to_string(),
-        metadata: Some(json!({"model": "gemini-2.5-flash", "updated": true})),
+        metadata: Some(json!({"model": "gemini-3.7-flash", "updated": true})),
     });
     println!("  ✓ Re-pushed msg-002 with updated content (dedup)");
-    println!("  ✓ Message count still: {} (dedup worked!)", messages.len());
+    println!(
+        "  ✓ Message count still: {} (dedup worked!)",
+        messages.len()
+    );
     assert_eq!(messages.len(), 2);
 
     // Filter by role
     let assistant_msgs = messages.by_role(MessageRole::Assistant);
     println!("  ✓ Assistant messages: {}", assistant_msgs.len());
-    println!(
-        "      Content: {:?}",
-        assistant_msgs[0].content
-    );
+    println!("      Content: {:?}", assistant_msgs[0].content);
 
     // Serialization round-trip preserves dedup index
     let json_messages = serde_json::to_string(&messages)?;
@@ -173,7 +183,10 @@ async fn main() -> Result<()> {
         content: "Final answer: revenue increased.".to_string(),
         metadata: None,
     });
-    println!("  ✓ After round-trip + dedup push: count = {}", restored_messages.len());
+    println!(
+        "  ✓ After round-trip + dedup push: count = {}",
+        restored_messages.len()
+    );
     assert_eq!(restored_messages.len(), 2);
 
     // ─── Step 5: StateSchemaValidator — validate state ───────────────────
@@ -235,7 +248,10 @@ async fn main() -> Result<()> {
     print_section("Step 6: ExecutionLog — Task Completion Tracking");
 
     let mut log = ExecutionLog::new();
-    println!("  ✓ Created ExecutionLog, current_step: {}", log.current_step());
+    println!(
+        "  ✓ Created ExecutionLog, current_step: {}",
+        log.current_step()
+    );
 
     // Simulate task lifecycle
     log.record_start("fetch_data");
@@ -243,8 +259,14 @@ async fn main() -> Result<()> {
 
     log.record_completion("fetch_data", json!({"records": 42}));
     println!("  ✓ Recorded completion: 'fetch_data'");
-    println!("    is_completed('fetch_data'): {}", log.is_completed("fetch_data"));
-    println!("    get_result('fetch_data'): {:?}", log.get_result("fetch_data"));
+    println!(
+        "    is_completed('fetch_data'): {}",
+        log.is_completed("fetch_data")
+    );
+    println!(
+        "    get_result('fetch_data'): {:?}",
+        log.get_result("fetch_data")
+    );
 
     let step = log.advance_step();
     println!("  ✓ Advanced step to: {step}");
@@ -257,7 +279,10 @@ async fn main() -> Result<()> {
     log.record_start("transform");
     log.record_failure("transform", "network timeout during transformation");
     println!("  ✓ Recorded failure: 'transform'");
-    println!("    is_completed('transform'): {}", log.is_completed("transform"));
+    println!(
+        "    is_completed('transform'): {}",
+        log.is_completed("transform")
+    );
 
     // Show resume-skip behavior
     println!("\n  Resume-skip demonstration:");

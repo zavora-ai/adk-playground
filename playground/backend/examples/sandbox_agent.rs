@@ -3,7 +3,7 @@
 //! Demonstrates an LLM agent that executes code in an OS-level sandboxed
 //! environment using the `adk-sandbox` crate's sandbox profiles feature.
 //!
-//! The agent uses Gemini to generate Python code, then executes it through
+//! The agent uses an OpenAI model to generate Python code, then executes it through
 //! a `ProcessBackend` configured with a `SandboxPolicy` that:
 //! - Allows read access to system paths (Python interpreter, libraries)
 //! - Allows read-write access to a temp directory for script output
@@ -19,7 +19,7 @@
 //!
 //! ## Prerequisites
 //!
-//! - `GOOGLE_API_KEY` environment variable set
+//! - `OPENAI_API_KEY` environment variable set
 //! - macOS: built-in (Seatbelt)
 //! - Linux: `apt install bubblewrap` or `dnf install bubblewrap`
 //! - Windows: Windows 8+ (AppContainer)
@@ -36,7 +36,7 @@ use std::time::Duration;
 
 use adk_agent::LlmAgentBuilder;
 use adk_core::{Content, Event, Part, Tool, ToolContext};
-use adk_model::gemini::GeminiModel;
+use adk_model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_runner::Runner;
 use adk_sandbox::{
     ExecRequest, Language, ProcessBackend, ProcessConfig, SandboxBackend, SandboxPolicyBuilder,
@@ -97,10 +97,18 @@ fn print_event(event: &Event, result: &mut PromptResult) {
                 }
                 println!("  ⏳ Executing in sandbox...");
             }
-            Part::FunctionResponse { function_response, .. } => {
+            Part::FunctionResponse {
+                function_response, ..
+            } => {
                 let output = &function_response.response;
-                let exit_code = output.get("exit_code").and_then(|v| v.as_i64()).unwrap_or(-1);
-                let duration = output.get("duration_ms").and_then(|v| v.as_u64()).unwrap_or(0);
+                let exit_code = output
+                    .get("exit_code")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(-1);
+                let duration = output
+                    .get("duration_ms")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
 
                 if exit_code == 0 {
                     result.tool_succeeded = true;
@@ -204,7 +212,10 @@ impl Tool for SandboxedCodeTool {
             .and_then(|v| v.as_str())
             .ok_or_else(|| adk_core::AdkError::tool("missing 'code' parameter"))?;
 
-        let language = args.get("language").and_then(|v| v.as_str()).unwrap_or("python");
+        let language = args
+            .get("language")
+            .and_then(|v| v.as_str())
+            .unwrap_or("python");
 
         let lang = match language {
             "python" => Language::Python,
@@ -252,7 +263,8 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     banner("Sandbox Agent Example");
     println!("This example demonstrates an LLM agent that executes Python code");
@@ -261,7 +273,7 @@ async fn main() -> anyhow::Result<()> {
     // -----------------------------------------------------------------------
     // 1. Require API key
     // -----------------------------------------------------------------------
-    let api_key = require_env("GOOGLE_API_KEY")?;
+    let api_key = require_env("OPENAI_API_KEY")?;
 
     // -----------------------------------------------------------------------
     // 2. Build the sandbox policy (platform-aware)
@@ -368,13 +380,29 @@ async fn main() -> anyhow::Result<()> {
     // -----------------------------------------------------------------------
     // 4. Create the sandboxed ProcessBackend
     // -----------------------------------------------------------------------
-    let backend =
-        Arc::new(ProcessBackend::with_sandbox(ProcessConfig::default(), enforcer, policy));
+    let backend = Arc::new(ProcessBackend::with_sandbox(
+        ProcessConfig::default(),
+        enforcer,
+        policy,
+    ));
 
     let caps = backend.capabilities();
     println!("  Backend capabilities:");
-    println!("    Filesystem isolation: {}", caps.enforced_limits.filesystem_isolation);
-    println!("    Network isolation:    {}", caps.enforced_limits.network_isolation);
+    // Read and write isolation are reported separately because they are not
+    // equivalent. The macOS Seatbelt profile denies writes but leaves reads open,
+    // so sandboxed code can still read host files outside the allowed paths.
+    println!(
+        "    Filesystem write isolation: {}",
+        caps.enforced_limits.filesystem_write_isolation
+    );
+    println!(
+        "    Filesystem read isolation:  {}",
+        caps.enforced_limits.filesystem_read_isolation
+    );
+    println!(
+        "    Network isolation:    {}",
+        caps.enforced_limits.network_isolation
+    );
     println!("    Timeout enforcement:  {}", caps.enforced_limits.timeout);
 
     // -----------------------------------------------------------------------
@@ -382,8 +410,8 @@ async fn main() -> anyhow::Result<()> {
     // -----------------------------------------------------------------------
     banner("Building LLM Agent");
 
-    let model = GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?;
-    println!("  Model: gemini-3.1-flash-lite-preview");
+    let model = OpenAIResponsesClient::new(OpenAIResponsesConfig::new(&api_key, "gpt-5.6-luna"))?;
+    println!("  Model: gpt-5.6-luna");
 
     let tool = Arc::new(SandboxedCodeTool::new(backend));
 
@@ -491,7 +519,10 @@ async fn main() -> anyhow::Result<()> {
 
     println!("  Setup:");
     println!("    ✓ Built SandboxPolicy with the builder API");
-    println!("    ✓ Got platform enforcer via get_enforcer() → {}", "seatbelt");
+    println!(
+        "    ✓ Got platform enforcer via get_enforcer() → {}",
+        "seatbelt"
+    );
     println!("    ✓ Created sandboxed ProcessBackend");
     println!();
 
@@ -542,7 +573,7 @@ async fn run_agent_unsandboxed(api_key: &str) -> anyhow::Result<()> {
     println!("  This fallback demonstrates the agent without OS-level restrictions.\n");
 
     let backend = Arc::new(ProcessBackend::default());
-    let model = GeminiModel::new(api_key, "gemini-3.1-flash-lite-preview")?;
+    let model = OpenAIResponsesClient::new(OpenAIResponsesConfig::new(api_key, "gpt-5.6-luna"))?;
     let tool = Arc::new(SandboxedCodeTool::new(backend));
 
     let agent = LlmAgentBuilder::new("sandbox-coder")

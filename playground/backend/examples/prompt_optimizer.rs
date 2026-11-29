@@ -17,7 +17,7 @@
 //!
 //! ## Prerequisites
 //!
-//! - `GOOGLE_API_KEY` environment variable set (for the Gemini LLM provider)
+//! - `OPENAI_API_KEY` environment variable set (for the OpenAI LLM provider)
 //!
 //! ## Run
 //!
@@ -31,9 +31,9 @@ use std::sync::Arc;
 use adk_core::model::Llm;
 use adk_eval::evaluator::{EvaluationConfig, Evaluator};
 use adk_eval::optimizer::{OptimizerConfig, PromptOptimizer};
-use adk_eval::schema::{EvalCase, EvalSet, Turn};
 use adk_eval::schema::ContentData;
-use adk_model::GeminiModel;
+use adk_eval::schema::{EvalCase, EvalSet, Turn};
+use adk_model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use serde::Deserialize;
 use tracing_subscriber::EnvFilter;
 
@@ -85,11 +85,7 @@ fn load_eval_set(dir: &str) -> anyhow::Result<EvalSet> {
     let mut eval_cases = Vec::new();
     let mut entries: Vec<_> = std::fs::read_dir(path)?
         .filter_map(|e| e.ok())
-        .filter(|e| {
-            e.path()
-                .extension()
-                .is_some_and(|ext| ext == "json")
-        })
+        .filter(|e| e.path().extension().is_some_and(|ext| ext == "json"))
         .collect();
 
     // Sort by filename for deterministic ordering
@@ -98,9 +94,8 @@ fn load_eval_set(dir: &str) -> anyhow::Result<EvalSet> {
     for (idx, entry) in entries.iter().enumerate() {
         let file_path = entry.path();
         let content = std::fs::read_to_string(&file_path)?;
-        let test_case: TestCaseFile = serde_json::from_str(&content).map_err(|e| {
-            anyhow::anyhow!("Failed to parse {}: {e}", file_path.display())
-        })?;
+        let test_case: TestCaseFile = serde_json::from_str(&content)
+            .map_err(|e| anyhow::anyhow!("Failed to parse {}: {e}", file_path.display()))?;
 
         // Convert the test case file into an EvalCase with a single-turn
         // conversation: user sends the input, agent should produce a response
@@ -113,6 +108,7 @@ fn load_eval_set(dir: &str) -> anyhow::Result<EvalSet> {
                 user_content: ContentData::text(&test_case.input),
                 final_response: Some(ContentData::model_response(&test_case.expected)),
                 intermediate_data: None,
+                expected_vision: None,
             }],
             session_input: Default::default(),
             tags: test_case.tags,
@@ -143,13 +139,14 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     println!("╔══════════════════════════════════════════╗");
     println!("║  Prompt Optimizer — ADK-Rust v0.8.0      ║");
     println!("╚══════════════════════════════════════════╝\n");
 
-    let api_key = require_env("GOOGLE_API_KEY")?;
+    let api_key = require_env("OPENAI_API_KEY")?;
 
     // -----------------------------------------------------------------------
     // 1. Define initial agent with intentionally suboptimal instructions
@@ -165,7 +162,9 @@ async fn main() -> anyhow::Result<()> {
     println!("   (intentionally vague — the optimizer will improve these)\n");
 
     // Build the agent under test using LlmAgent
-    let agent_model: Arc<dyn Llm> = Arc::new(GeminiModel::new(&api_key, "gemini-2.0-flash")?);
+    let agent_model: Arc<dyn Llm> = Arc::new(OpenAIResponsesClient::new(
+        OpenAIResponsesConfig::new(&api_key, "gpt-5.6-luna"),
+    )?);
     let agent: Arc<dyn adk_core::Agent> = Arc::new(
         adk_agent::LlmAgentBuilder::new("rust-tutor")
             .model(agent_model)
@@ -204,8 +203,9 @@ async fn main() -> anyhow::Result<()> {
     // The optimizer uses a separate LLM instance to propose instruction
     // improvements. The evaluator scores the agent against the eval set.
 
-    let optimizer_llm: Arc<dyn Llm> =
-        Arc::new(GeminiModel::new(&api_key, "gemini-2.0-flash")?);
+    let optimizer_llm: Arc<dyn Llm> = Arc::new(OpenAIResponsesClient::new(
+        OpenAIResponsesConfig::new(&api_key, "gpt-5.6-luna"),
+    )?);
 
     let evaluator = Evaluator::new(EvaluationConfig {
         criteria: adk_eval::EvaluationCriteria {
@@ -239,9 +239,10 @@ async fn main() -> anyhow::Result<()> {
     println!("🚀 Starting optimization loop...\n");
     println!("═══════════════════════════════════════════");
 
-    let result = optimizer.optimize(agent, &eval_set).await.map_err(|e| {
-        anyhow::anyhow!("Optimization failed: {e}")
-    })?;
+    let result = optimizer
+        .optimize(agent, &eval_set)
+        .await
+        .map_err(|e| anyhow::anyhow!("Optimization failed: {e}"))?;
 
     println!("═══════════════════════════════════════════\n");
 
@@ -278,9 +279,7 @@ async fn main() -> anyhow::Result<()> {
     }
     println!("   ────────────────────────────────────────\n");
 
-    println!(
-        "💾 Optimized instructions written to: optimized_instructions.txt"
-    );
+    println!("💾 Optimized instructions written to: optimized_instructions.txt");
 
     // -----------------------------------------------------------------------
     // Summary
@@ -293,9 +292,7 @@ async fn main() -> anyhow::Result<()> {
     println!("  The prompt optimizer iteratively improved the agent's");
     println!("  system instructions from a vague starting point:");
     println!("    Before: \"Answer questions\"");
-    println!(
-        "    After:  (see optimized_instructions.txt)"
-    );
+    println!("    After:  (see optimized_instructions.txt)");
     println!(
         "    Score:  {:.2} → {:.2}",
         result.initial_score, result.final_score

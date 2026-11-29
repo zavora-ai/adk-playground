@@ -313,7 +313,7 @@ struct StatusArgs {
 
 /// Check the current transaction status and summary.
 #[tool]
-async fn check_status(_args: StatusArgs) -> adk_tool::Result<serde_json::Value> {
+async fn check_status(args: StatusArgs) -> adk_tool::Result<serde_json::Value> {
     let binding = match store() {
         Ok(b) => b,
         Err(e) => return Ok(e),
@@ -328,6 +328,7 @@ async fn check_status(_args: StatusArgs) -> adk_tool::Result<serde_json::Value> 
 
     let summary = SafeTransactionSummary::from_record(record);
     Ok(serde_json::json!({
+        "question": args.question,
         "transaction_id": summary.transaction_id.as_str(),
         "merchant": summary.merchant_name,
         "items": summary.item_titles,

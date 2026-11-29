@@ -1,5 +1,6 @@
 use adk_core::{SessionId, UserId};
 use adk_rust::futures::StreamExt;
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use adk_rust::session::{CreateRequest, SessionService};
 use std::collections::HashMap;
@@ -8,14 +9,13 @@ use std::sync::Arc;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
+    let api_key = std::env::var("OPENAI_API_KEY")?;
 
     let technical = Arc::new(
         LlmAgentBuilder::new("technical_analyst")
             .instruction("Analyze from a technical perspective. Be specific about implementation.")
-            .model(Arc::new(GeminiModel::new(
-                &api_key,
-                "gemini-3.1-flash-lite-preview",
+            .model(Arc::new(OpenAIResponsesClient::new(
+                OpenAIResponsesConfig::new(&api_key, "gpt-5.6-luna"),
             )?))
             .build()?,
     ) as Arc<dyn Agent>;
@@ -23,9 +23,8 @@ async fn main() -> anyhow::Result<()> {
     let business = Arc::new(
         LlmAgentBuilder::new("business_analyst")
             .instruction("Analyze from a business/market perspective. Focus on ROI and strategy.")
-            .model(Arc::new(GeminiModel::new(
-                &api_key,
-                "gemini-3.1-flash-lite-preview",
+            .model(Arc::new(OpenAIResponsesClient::new(
+                OpenAIResponsesConfig::new(&api_key, "gpt-5.6-luna"),
             )?))
             .build()?,
     ) as Arc<dyn Agent>;
@@ -33,9 +32,8 @@ async fn main() -> anyhow::Result<()> {
     let user_exp = Arc::new(
         LlmAgentBuilder::new("ux_analyst")
             .instruction("Analyze from a user experience perspective. Focus on usability.")
-            .model(Arc::new(GeminiModel::new(
-                &api_key,
-                "gemini-3.1-flash-lite-preview",
+            .model(Arc::new(OpenAIResponsesClient::new(
+                OpenAIResponsesConfig::new(&api_key, "gpt-5.6-luna"),
             )?))
             .build()?,
     ) as Arc<dyn Agent>;
@@ -56,22 +54,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent: parallel,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(parallel)
+        .session_service(sessions)
+        .build()?;
 
     println!("Running 3 analysts in parallel...\n");
     let message =

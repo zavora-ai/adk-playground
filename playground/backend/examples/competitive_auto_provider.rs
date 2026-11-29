@@ -33,7 +33,7 @@ async fn main() -> anyhow::Result<()> {
         }
         Err(e) => {
             println!("❌ {}", e);
-            println!("\nSet one of: ANTHROPIC_API_KEY, OPENAI_API_KEY, or GOOGLE_API_KEY");
+            println!("\nSet one of: ANTHROPIC_API_KEY, OPENAI_API_KEY, or OPENAI_API_KEY");
             return Ok(());
         }
     };
@@ -42,7 +42,10 @@ async fn main() -> anyhow::Result<()> {
     println!("\n── Part 2: Encrypted Session Storage ──\n");
 
     let key = EncryptionKey::generate();
-    println!("🔐 Generated AES-256-GCM encryption key ({} bytes)", key.as_bytes().len());
+    println!(
+        "🔐 Generated AES-256-GCM encryption key ({} bytes)",
+        key.as_bytes().len()
+    );
 
     let inner = InMemorySessionService::new();
     let sessions: Arc<dyn SessionService> = Arc::new(EncryptedSession::new(inner, key, vec![]));
@@ -51,10 +54,13 @@ async fn main() -> anyhow::Result<()> {
     let mut initial_state = HashMap::new();
     initial_state.insert("user_name".to_string(), serde_json::json!("Alice"));
     initial_state.insert("clearance".to_string(), serde_json::json!("top-secret"));
-    initial_state.insert("preferences".to_string(), serde_json::json!({
-        "language": "en",
-        "timezone": "UTC-5"
-    }));
+    initial_state.insert(
+        "preferences".to_string(),
+        serde_json::json!({
+            "language": "en",
+            "timezone": "UTC-5"
+        }),
+    );
 
     let uid = UserId::new("user")?;
     let sid = SessionId::new("encrypted-s1")?;
@@ -84,22 +90,11 @@ async fn main() -> anyhow::Result<()> {
             .build()?,
     );
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions.clone(),
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions.clone())
+        .build()?;
 
     let message = Content::new("user").with_text("Hello, who am I and what's my access level?");
     let mut stream = runner.run(uid.clone(), sid.clone(), message).await?;
@@ -130,9 +125,18 @@ async fn main() -> anyhow::Result<()> {
 
     let state = session.state().all();
     println!("🔓 Decrypted session state:");
-    println!("   user_name:  {}", state.get("user_name").unwrap_or(&serde_json::json!("?")));
-    println!("   clearance:  {}", state.get("clearance").unwrap_or(&serde_json::json!("?")));
-    println!("   preferences: {}", state.get("preferences").unwrap_or(&serde_json::json!("?")));
+    println!(
+        "   user_name:  {}",
+        state.get("user_name").unwrap_or(&serde_json::json!("?"))
+    );
+    println!(
+        "   clearance:  {}",
+        state.get("clearance").unwrap_or(&serde_json::json!("?"))
+    );
+    println!(
+        "   preferences: {}",
+        state.get("preferences").unwrap_or(&serde_json::json!("?"))
+    );
 
     println!("\n=== Key Features ===");
     println!("• provider_from_env() — one function, any provider, zero config");

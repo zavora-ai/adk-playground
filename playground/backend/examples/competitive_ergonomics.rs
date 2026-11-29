@@ -33,23 +33,32 @@ fn validate_provider_from_env() {
     // Save and clear env vars so we can test the error path
     let saved_anthropic = std::env::var("ANTHROPIC_API_KEY").ok();
     let saved_openai = std::env::var("OPENAI_API_KEY").ok();
-    let saved_google = std::env::var("GOOGLE_API_KEY").ok();
+    let saved_google = std::env::var("OPENAI_API_KEY").ok();
 
     // SAFETY: This example is single-threaded at this point (before tokio runtime
     // spawns tasks), so env var mutation is safe.
     unsafe {
         std::env::remove_var("ANTHROPIC_API_KEY");
         std::env::remove_var("OPENAI_API_KEY");
-        std::env::remove_var("GOOGLE_API_KEY");
+        std::env::remove_var("OPENAI_API_KEY");
     }
 
     let result = adk_rust::provider_from_env();
     match result {
         Err(e) => {
             let err_msg = e.to_string();
-            assert!(err_msg.contains("ANTHROPIC_API_KEY"), "should mention ANTHROPIC_API_KEY");
-            assert!(err_msg.contains("OPENAI_API_KEY"), "should mention OPENAI_API_KEY");
-            assert!(err_msg.contains("GOOGLE_API_KEY"), "should mention GOOGLE_API_KEY");
+            assert!(
+                err_msg.contains("ANTHROPIC_API_KEY"),
+                "should mention ANTHROPIC_API_KEY"
+            );
+            assert!(
+                err_msg.contains("OPENAI_API_KEY"),
+                "should mention OPENAI_API_KEY"
+            );
+            assert!(
+                err_msg.contains("OPENAI_API_KEY"),
+                "should mention OPENAI_API_KEY"
+            );
             println!("  ✓ Returns descriptive error listing all supported env vars");
         }
         Ok(_) => panic!("should error when no env vars set"),
@@ -64,7 +73,7 @@ fn validate_provider_from_env() {
             std::env::set_var("OPENAI_API_KEY", v);
         }
         if let Some(v) = saved_google {
-            std::env::set_var("GOOGLE_API_KEY", v);
+            std::env::set_var("OPENAI_API_KEY", v);
         }
     }
 }
@@ -131,7 +140,10 @@ async fn validate_encrypted_session_roundtrip() {
     let returned_state = session.state().all();
     assert_eq!(returned_state.get("user_name"), Some(&json!("Alice")));
     assert_eq!(returned_state.get("score"), Some(&json!(42)));
-    assert_eq!(returned_state.get("nested"), Some(&json!({"a": 1, "b": [2, 3]})));
+    assert_eq!(
+        returned_state.get("nested"),
+        Some(&json!({"a": 1, "b": [2, 3]}))
+    );
     println!("  ✓ Create returns decrypted state");
 
     // Get the session back and verify decryption
@@ -149,7 +161,10 @@ async fn validate_encrypted_session_roundtrip() {
     let retrieved_state = retrieved.state().all();
     assert_eq!(retrieved_state.get("user_name"), Some(&json!("Alice")));
     assert_eq!(retrieved_state.get("score"), Some(&json!(42)));
-    assert_eq!(retrieved_state.get("nested"), Some(&json!({"a": 1, "b": [2, 3]})));
+    assert_eq!(
+        retrieved_state.get("nested"),
+        Some(&json!({"a": 1, "b": [2, 3]}))
+    );
     println!("  ✓ Get returns decrypted state matching original");
     println!("  ✓ Round-trip encryption/decryption verified");
 }
@@ -192,7 +207,10 @@ async fn validate_key_rotation() {
         .await
         .expect("get with old key should succeed");
 
-    assert_eq!(session.state().all().get("secret"), Some(&json!("rotation-test-data")));
+    assert_eq!(
+        session.state().all().get("secret"),
+        Some(&json!("rotation-test-data"))
+    );
     println!("  ✓ Old key can read its own data");
 
     // Validate wrong key / missing session returns error

@@ -32,7 +32,10 @@ async fn get_weather(args: WeatherArgs) -> adk_tool::Result<serde_json::Value> {
         "mumbai" => (33, "Humid"),
         _ => (20, "Fair"),
     };
-    println!("  🌤️ Weather for {}: {}°C, {}", args.city, temp_c, condition);
+    println!(
+        "  🌤️ Weather for {}: {}°C, {}",
+        args.city, temp_c, condition
+    );
     Ok(serde_json::json!({
         "city": args.city,
         "temperature_celsius": temp_c,
@@ -99,7 +102,10 @@ async fn convert_units(args: ConvertArgs) -> adk_tool::Result<serde_json::Value>
         ("lbs", "kg") => args.value * 0.453592,
         _ => args.value,
     };
-    println!("  🔄 Convert: {} {} → {:.1} {}", args.value, args.from_unit, result, args.to_unit);
+    println!(
+        "  🔄 Convert: {} {} → {:.1} {}",
+        args.value, args.from_unit, result, args.to_unit
+    );
     Ok(serde_json::json!({
         "original": args.value,
         "from": args.from_unit,
@@ -115,8 +121,7 @@ async fn main() -> anyhow::Result<()> {
         std::env::var("ANTHROPIC_API_KEY").expect("Set ANTHROPIC_API_KEY in your .env file");
 
     let model = Arc::new(AnthropicClient::new(
-        AnthropicConfig::new(&api_key, "claude-sonnet-4-20250514")
-            .with_max_tokens(1024),
+        AnthropicConfig::new(&api_key, "claude-sonnet-4-20250514").with_max_tokens(1024),
     )?);
 
     let agent = Arc::new(
@@ -146,22 +151,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions)
+        .build()?;
 
     println!("=== Anthropic Multi-Tool Agent — Travel Assistant ===\n");
     println!("Tools: get_weather, calculate, convert_units\n");

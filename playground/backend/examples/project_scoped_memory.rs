@@ -1,161 +1,444 @@
-use adk_core::Content;
-use adk_memory::{InMemoryMemoryService, MemoryEntry, MemoryService, SearchRequest};
-use chrono::Utc;
+//! Project-Scoped Memory — Complete Feature Demonstration
+//!
+//! This example walks through every capability of the project-scoped memory
+//! feature using the `InMemoryMemoryService` backend. No external databases
+//! required.
+//!
+//! Run with: `cargo run --manifest-path examples/project_scoped_memory/Cargo.toml`
+//!
+//! ## Capabilities demonstrated
+//!
+//! 1. Global vs project-scoped entry storage
+//! 2. Search isolation (global-only, project-scoped, cross-project)
+//! 3. Project-scoped deletion without affecting other scopes
+//! 4. Bulk project deletion via `delete_project`
+//! 5. GDPR `delete_user` across all projects
+//! 6. `MemoryServiceAdapter` with `with_project_id()` builder
+//! 7. `adk_core::Memory` trait — `search_in_project` / `add_to_project`
+//! 8. Project ID validation
+
+use adk_core::{Content, Memory};
+use adk_memory::{
+    InMemoryMemoryService, MemoryEntry, MemoryService, MemoryServiceAdapter, SearchRequest,
+    validate_project_id,
+};
 use std::sync::Arc;
 
-// ── Project-Scoped Memory ──
-// Demonstrates the `project_id` dimension added in v0.7:
-//
-// 1. Memories are isolated by project — same user, different projects, no leakage
-// 2. `add_session_to_project()` stores entries with a project scope
-// 3. `SearchRequest { project_id: Some(...) }` queries within a project
-// 4. Cross-project search returns nothing (strict isolation)
-//
-// Use case: A developer works on multiple projects. The agent remembers
-// project-specific decisions without mixing context between projects.
-// Works with all 6 memory backends (InMemory, PostgreSQL, Redis, MongoDB, Neo4j, SQLite).
-
 fn entry(text: &str) -> MemoryEntry {
-    MemoryEntry {
-        content: Content::new("assistant").with_text(text),
-        author: "assistant".to_string(),
-        timestamp: Utc::now(),
+    MemoryEntry::new(Content::new("assistant").with_text(text), "assistant")
+}
+
+fn search_req(query: &str, project_id: Option<&str>) -> SearchRequest {
+    SearchRequest {
+        query: query.to_string(),
+        user_id: "user-1".to_string(),
+        app_name: "demo-app".to_string(),
+        limit: Some(100),
+        min_score: None,
+        project_id: project_id.map(String::from),
     }
 }
 
+fn print_results(label: &str, memories: &[impl std::fmt::Debug]) {
+    println!("  {label}: {} result(s)", memories.len());
+}
+
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    dotenvy::dotenv().ok();
-
-    println!("=== Project-Scoped Memory — Isolated Knowledge per Project ===\n");
-
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let service = Arc::new(InMemoryMemoryService::new());
-    let app = "playground";
-    let user = "dev-1";
+    let app = "demo-app";
+    let user = "user-1";
 
-    // ── Part 1: Store memories in different projects ──
-    println!("── Part 1: Store Project-Specific Memories ──\n");
+    // ─────────────────────────────────────────────────────────────────────
+    // 1. Store entries in different scopes
+    // ─────────────────────────────────────────────────────────────────────
+    println!("═══ 1. Storing entries across scopes ═══\n");
 
-    // Global entries (no project scope)
+    // Global entries (no project)
     service
-        .add_session(app, user, "global-session", vec![
-            entry("Company uses Rust for all backend services"),
-            entry("CI/CD pipeline runs on GitHub Actions"),
-        ])
+        .add_session(
+            app,
+            user,
+            "global-s1",
+            vec![
+                entry("The Rust compiler catches memory bugs at compile time"),
+                entry("Tokio provides an async runtime for Rust"),
+            ],
+        )
         .await?;
-    println!("  📁 global: 2 memories stored (company-wide knowledge)");
+    println!("  ✓ Added 2 global entries");
 
-    // Project Alpha — a web API project
+    // Project A entries
     service
-        .add_session_to_project(app, user, "alpha-session", "project-alpha", vec![
-            entry("Web API uses Axum 0.8 with tower middleware"),
-            entry("Database is PostgreSQL with sqlx for type-safe queries"),
-            entry("Auth uses JWT with RS256 signing, 1-hour expiry"),
-        ])
+        .add_session_to_project(
+            app,
+            user,
+            "proj-a-s1",
+            "project-alpha",
+            vec![
+                entry("Project Alpha uses a microservices architecture"),
+                entry("Alpha deploys to Kubernetes with Helm charts"),
+            ],
+        )
         .await?;
-    println!("  📁 project-alpha: 3 memories stored (Axum, PostgreSQL, JWT)");
+    println!("  ✓ Added 2 entries to project-alpha");
 
-    // Project Beta — a CLI tool project
+    // Project B entries
     service
-        .add_session_to_project(app, user, "beta-session", "project-beta", vec![
-            entry("CLI uses clap 4.x for argument parsing"),
-            entry("Output format is JSON by default, YAML with --format yaml"),
-            entry("SQLite for local state persistence via rusqlite"),
-        ])
+        .add_session_to_project(
+            app,
+            user,
+            "proj-b-s1",
+            "project-beta",
+            vec![
+                entry("Project Beta is a monolith written in Rust"),
+                entry("Beta uses SQLite for local storage"),
+            ],
+        )
         .await?;
-    println!("  📁 project-beta: 3 memories stored (clap, JSON/YAML, SQLite)");
+    println!("  ✓ Added 2 entries to project-beta");
 
-    // ── Part 2: Demonstrate isolation ──
-    println!("\n── Part 2: Memory Isolation ──\n");
-
-    // Search within project-alpha for "database"
-    let alpha_results = service
-        .search(SearchRequest {
-            query: "database".to_string(),
-            user_id: user.to_string(),
-            app_name: app.to_string(),
-            limit: Some(10),
-            min_score: None,
-            project_id: Some("project-alpha".to_string()),
-        })
+    // Single entry via add_entry_to_project
+    service
+        .add_entry_to_project(
+            app,
+            user,
+            "project-alpha",
+            entry("Alpha team meets every Monday"),
+        )
         .await?;
-    println!("  🔍 Search 'database' in project-alpha: {} result(s)", alpha_results.memories.len());
-    for mem in &alpha_results.memories {
-        let text: String = mem.content.parts.iter().filter_map(|p| p.text()).collect();
-        println!("     → {}", text);
+    println!("  ✓ Added 1 direct entry to project-alpha");
+
+    println!();
+
+    // ─────────────────────────────────────────────────────────────────────
+    // 2. Search isolation
+    // ─────────────────────────────────────────────────────────────────────
+    println!("═══ 2. Search isolation ═══\n");
+
+    // Global-only search (project_id = None)
+    let global = service.search(search_req("Rust", None)).await?;
+    print_results("Global search for 'Rust'", &global.memories);
+    for m in &global.memories {
+        println!("    → {}", adk_memory::text::extract_text(&m.content));
     }
 
-    // Same search in project-beta — different results
-    let beta_results = service
-        .search(SearchRequest {
-            query: "database".to_string(),
-            user_id: user.to_string(),
-            app_name: app.to_string(),
-            limit: Some(10),
-            min_score: None,
-            project_id: Some("project-beta".to_string()),
-        })
+    println!();
+
+    // Project Alpha search (returns global + alpha entries)
+    let alpha = service
+        .search(search_req("Rust", Some("project-alpha")))
         .await?;
-    println!("\n  🔍 Search 'database' in project-beta: {} result(s)", beta_results.memories.len());
-    for mem in &beta_results.memories {
-        let text: String = mem.content.parts.iter().filter_map(|p| p.text()).collect();
-        println!("     → {}", text);
+    print_results("Project-alpha search for 'Rust'", &alpha.memories);
+    for m in &alpha.memories {
+        println!("    → {}", adk_memory::text::extract_text(&m.content));
     }
 
-    // Cross-project isolation: search non-existent project
-    let gamma_results = service
-        .search(SearchRequest {
-            query: "database".to_string(),
-            user_id: user.to_string(),
-            app_name: app.to_string(),
-            limit: Some(10),
-            min_score: None,
-            project_id: Some("project-gamma".to_string()),
-        })
+    println!();
+
+    // Project Beta search (returns global + beta entries)
+    let beta = service
+        .search(search_req("Rust", Some("project-beta")))
         .await?;
-    println!("\n  🔍 Search 'database' in project-gamma: {} result(s) (isolation ✓)",
-        gamma_results.memories.len());
+    print_results("Project-beta search for 'Rust'", &beta.memories);
+    for m in &beta.memories {
+        println!("    → {}", adk_memory::text::extract_text(&m.content));
+    }
 
-    // Global search (no project filter) — finds everything
-    let global_results = service
-        .search(SearchRequest {
-            query: "database".to_string(),
-            user_id: user.to_string(),
-            app_name: app.to_string(),
-            limit: Some(10),
-            min_score: None,
-            project_id: None,
-        })
+    println!();
+
+    // Cross-project isolation: Alpha search should NOT see Beta entries
+    let alpha_arch = service
+        .search(search_req("monolith SQLite", Some("project-alpha")))
         .await?;
-    println!("\n  🔍 Search 'database' globally (no project filter): {} result(s)",
-        global_results.memories.len());
+    print_results(
+        "Project-alpha search for 'monolith SQLite' (Beta-only content)",
+        &alpha_arch.memories,
+    );
+    assert!(
+        alpha_arch.memories.is_empty(),
+        "Alpha search must not return Beta-only entries"
+    );
+    println!("  ✓ Cross-project isolation verified");
 
-    // ── Part 3: Project-scoped deletion ──
-    println!("\n── Part 3: Project-Scoped Deletion ──\n");
+    println!();
 
-    // Delete only project-alpha memories
-    service.delete_session(app, user, "alpha-session").await?;
-    println!("  🗑️  Deleted project-alpha session");
+    // ─────────────────────────────────────────────────────────────────────
+    // 3. Project-scoped deletion
+    // ─────────────────────────────────────────────────────────────────────
+    println!("═══ 3. Project-scoped deletion ═══\n");
 
-    // Verify beta is untouched
+    // Delete entries matching "Kubernetes" in project-alpha only
+    let deleted = service
+        .delete_entries_in_project(app, user, "project-alpha", "Kubernetes Helm")
+        .await?;
+    println!("  Deleted {deleted} entry(ies) matching 'Kubernetes Helm' in project-alpha");
+
+    // Verify global entries are untouched
+    let global_after = service.search(search_req("Rust", None)).await?;
+    print_results(
+        "Global search after project-alpha delete",
+        &global_after.memories,
+    );
+    assert_eq!(global_after.memories.len(), global.memories.len());
+    println!("  ✓ Global entries unaffected");
+
+    // Verify project-beta is untouched
     let beta_after = service
-        .search(SearchRequest {
-            query: "clap".to_string(),
-            user_id: user.to_string(),
-            app_name: app.to_string(),
-            limit: Some(10),
-            min_score: None,
-            project_id: Some("project-beta".to_string()),
+        .search(search_req("Rust", Some("project-beta")))
+        .await?;
+    assert_eq!(beta_after.memories.len(), beta.memories.len());
+    println!("  ✓ Project-beta entries unaffected");
+
+    // Global delete_entries only removes global entries
+    let global_deleted = service
+        .delete_entries(app, user, "Tokio async runtime")
+        .await?;
+    println!("  Deleted {global_deleted} global entry(ies) matching 'Tokio async runtime'");
+
+    let global_remaining = service.search(search_req("Rust compiler", None)).await?;
+    print_results(
+        "Global search after global delete",
+        &global_remaining.memories,
+    );
+
+    println!();
+
+    // ─────────────────────────────────────────────────────────────────────
+    // 4. Bulk project deletion
+    // ─────────────────────────────────────────────────────────────────────
+    println!("═══ 4. Bulk project deletion (delete_project) ═══\n");
+
+    let beta_deleted = service.delete_project(app, user, "project-beta").await?;
+    println!("  Deleted {beta_deleted} entry(ies) from project-beta");
+
+    let beta_gone = service
+        .search(search_req("monolith SQLite Beta", Some("project-beta")))
+        .await?;
+    // Should only see global entries now (no beta-specific ones)
+    let global_check = service
+        .search(search_req("monolith SQLite Beta", None))
+        .await?;
+    assert_eq!(
+        beta_gone.memories.len(),
+        global_check.memories.len(),
+        "After delete_project, project search should only return global entries"
+    );
+    println!("  ✓ All project-beta entries removed");
+
+    println!();
+
+    // ─────────────────────────────────────────────────────────────────────
+    // 5. MemoryServiceAdapter with project scope
+    // ─────────────────────────────────────────────────────────────────────
+    println!("═══ 5. MemoryServiceAdapter with project scope ═══\n");
+
+    // Re-add some entries for the adapter demo
+    service
+        .add_session(
+            app,
+            user,
+            "adapter-global",
+            vec![entry("Global knowledge about Rust ownership")],
+        )
+        .await?;
+    service
+        .add_session_to_project(
+            app,
+            user,
+            "adapter-proj",
+            "project-gamma",
+            vec![entry("Gamma project uses ownership patterns extensively")],
+        )
+        .await?;
+
+    // Adapter WITHOUT project — sees only global
+    let global_adapter = MemoryServiceAdapter::new(service.clone(), app, user);
+    let global_results = global_adapter.search("ownership").await?;
+    print_results("Adapter (no project) search 'ownership'", &global_results);
+
+    // Adapter WITH project — sees global + project
+    let project_adapter =
+        MemoryServiceAdapter::new(service.clone(), app, user).with_project_id("project-gamma");
+    let project_results = project_adapter.search("ownership").await?;
+    print_results(
+        "Adapter (project-gamma) search 'ownership'",
+        &project_results,
+    );
+    assert!(
+        project_results.len() >= global_results.len(),
+        "Project adapter should return at least as many results as global"
+    );
+    println!("  ✓ Adapter project forwarding works");
+
+    // Add via project adapter — entry goes to project scope
+    project_adapter
+        .add(adk_core::MemoryEntry {
+            content: Content::new("user").with_text("Gamma needs better error handling"),
+            author: "user".to_string(),
         })
         .await?;
-    println!("  ✓ project-beta still has {} memories (untouched)", beta_after.memories.len());
+    println!("  ✓ Added entry via project adapter (scoped to project-gamma)");
 
-    println!("\n=== Key Features ===");
-    println!("• add_session_to_project(app, user, session, project_id, entries)");
-    println!("• SearchRequest {{ project_id: Some(\"...\") }} — scoped queries");
-    println!("• SearchRequest {{ project_id: None }} — global search across all projects");
-    println!("• Strict isolation — no cross-project memory leakage");
-    println!("• Works with all 6 backends: InMemory, PostgreSQL, Redis, MongoDB, Neo4j, SQLite");
-    println!("• GDPR delete_user() removes data across ALL projects");
+    // Verify it's invisible in global search
+    let global_check = global_adapter.search("error handling").await?;
+    let project_check = project_adapter.search("error handling").await?;
+    println!(
+        "  Global sees {} result(s), project-gamma sees {} result(s) for 'error handling'",
+        global_check.len(),
+        project_check.len()
+    );
+    assert!(project_check.len() > global_check.len());
+    println!("  ✓ Project-scoped add via adapter verified");
+
+    println!();
+
+    // ─────────────────────────────────────────────────────────────────────
+    // 6. Core Memory trait — search_in_project / add_to_project
+    // ─────────────────────────────────────────────────────────────────────
+    println!("═══ 6. Core Memory trait (search_in_project / add_to_project) ═══\n");
+
+    let adapter = MemoryServiceAdapter::new(service.clone(), app, user);
+
+    // add_to_project via the core trait
+    adapter
+        .add_to_project(
+            adk_core::MemoryEntry {
+                content: Content::new("user").with_text("Delta project uses graph databases"),
+                author: "user".to_string(),
+            },
+            "project-delta",
+        )
+        .await?;
+    println!("  ✓ Added entry to project-delta via Memory::add_to_project");
+
+    // search_in_project via the core trait
+    let delta_results = adapter
+        .search_in_project("graph databases", "project-delta")
+        .await?;
+    print_results(
+        "Memory::search_in_project('graph databases', 'project-delta')",
+        &delta_results,
+    );
+    assert!(!delta_results.is_empty());
+
+    // Verify it's not in global search
+    let global_graph = adapter.search("graph databases").await?;
+    print_results(
+        "Memory::search('graph databases') — global only",
+        &global_graph,
+    );
+    assert!(
+        global_graph.is_empty(),
+        "Project-delta entry should not appear in global search"
+    );
+    println!("  ✓ Core Memory trait project methods work correctly");
+
+    println!();
+
+    // ─────────────────────────────────────────────────────────────────────
+    // 7. Project ID validation
+    // ─────────────────────────────────────────────────────────────────────
+    println!("═══ 7. Project ID validation ═══\n");
+
+    // Empty project ID
+    match validate_project_id("") {
+        Err(e) => println!("  ✓ Empty project_id rejected: {e}"),
+        Ok(()) => panic!("Empty project_id should be rejected"),
+    }
+
+    // Oversized project ID
+    let long_id = "x".repeat(257);
+    match validate_project_id(&long_id) {
+        Err(e) => println!("  ✓ 257-char project_id rejected: {e}"),
+        Ok(()) => panic!("257-char project_id should be rejected"),
+    }
+
+    // Valid project ID
+    match validate_project_id("my-project-123") {
+        Ok(()) => println!("  ✓ 'my-project-123' accepted"),
+        Err(e) => panic!("Valid project_id rejected: {e}"),
+    }
+
+    // Boundary: exactly 256 chars
+    let boundary_id = "a".repeat(256);
+    match validate_project_id(&boundary_id) {
+        Ok(()) => println!("  ✓ 256-char project_id accepted (boundary)"),
+        Err(e) => panic!("256-char project_id rejected: {e}"),
+    }
+
+    // Validation is enforced on write operations
+    let result = service
+        .add_entry_to_project(app, user, "", entry("should fail"))
+        .await;
+    match result {
+        Err(e) => println!("  ✓ add_entry_to_project with empty project_id rejected: {e}"),
+        Ok(()) => panic!("Empty project_id should be rejected on write"),
+    }
+
+    println!();
+
+    // ─────────────────────────────────────────────────────────────────────
+    // 8. GDPR delete_user — removes everything
+    // ─────────────────────────────────────────────────────────────────────
+    println!("═══ 8. GDPR delete_user ═══\n");
+
+    // Count entries before
+    let before_global = service
+        .search(search_req("Rust ownership compiler", None))
+        .await?;
+    let before_alpha = service
+        .search(search_req(
+            "Alpha Monday microservices",
+            Some("project-alpha"),
+        ))
+        .await?;
+    let before_gamma = service
+        .search(search_req("ownership Gamma error", Some("project-gamma")))
+        .await?;
+    let before_delta = service
+        .search(search_req("graph databases Delta", Some("project-delta")))
+        .await?;
+    println!(
+        "  Before delete_user: global={}, alpha={}, gamma={}, delta={}",
+        before_global.memories.len(),
+        before_alpha.memories.len(),
+        before_gamma.memories.len(),
+        before_delta.memories.len()
+    );
+
+    service.delete_user(app, user).await?;
+    println!("  ✓ delete_user called");
+
+    // Verify everything is gone
+    let after_global = service
+        .search(search_req("Rust ownership compiler", None))
+        .await?;
+    let after_alpha = service
+        .search(search_req(
+            "Alpha Monday microservices",
+            Some("project-alpha"),
+        ))
+        .await?;
+    let after_gamma = service
+        .search(search_req("ownership Gamma error", Some("project-gamma")))
+        .await?;
+    let after_delta = service
+        .search(search_req("graph databases Delta", Some("project-delta")))
+        .await?;
+    assert_eq!(after_global.memories.len(), 0);
+    assert_eq!(after_alpha.memories.len(), 0);
+    assert_eq!(after_gamma.memories.len(), 0);
+    assert_eq!(after_delta.memories.len(), 0);
+    println!(
+        "  After delete_user:  global={}, alpha={}, gamma={}, delta={}",
+        after_global.memories.len(),
+        after_alpha.memories.len(),
+        after_gamma.memories.len(),
+        after_delta.memories.len()
+    );
+    println!("  ✓ All entries across all projects removed — GDPR compliant");
+
+    println!("\n═══ All demonstrations complete ═══");
     Ok(())
 }

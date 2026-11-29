@@ -24,8 +24,8 @@ async fn main() -> anyhow::Result<()> {
     println!("═══════════════════════════════════════════════════");
     println!();
 
-    let api_key = std::env::var("OPENAI_API_KEY")
-        .expect("OPENAI_API_KEY must be set — see .env.example");
+    let api_key =
+        std::env::var("OPENAI_API_KEY").expect("OPENAI_API_KEY must be set — see .env.example");
 
     // Create the Conversations client for lifecycle management
     let conversations = ConversationsClient::new(&api_key, None);
@@ -85,9 +85,9 @@ async fn main() -> anyhow::Result<()> {
 
     let request = LlmRequest {
         model: "gpt-4.1-nano".to_string(),
-        contents: vec![Content::new("user").with_text(
-            "What is my name and what project am I working on?",
-        )],
+        contents: vec![
+            Content::new("user").with_text("What is my name and what project am I working on?"),
+        ],
         config: Some(gen_config),
         tools: Default::default(),
         previous_response_id: None,

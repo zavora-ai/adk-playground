@@ -17,7 +17,9 @@
 //! cargo run --manifest-path examples/openai_responses/Cargo.toml
 //! ```
 
-use adk_model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig, ReasoningEffort, ReasoningSummary};
+use adk_model::openai::{
+    OpenAIResponsesClient, OpenAIResponsesConfig, ReasoningEffort, ReasoningSummary,
+};
 use adk_rust::futures::StreamExt;
 use adk_rust::prelude::*;
 use adk_rust::session::{CreateRequest, SessionService};
@@ -28,10 +30,7 @@ use std::sync::Arc;
 const APP: &str = "responses-example";
 
 /// Helper: build a Runner with the given agent and session service.
-fn make_runner(
-    agent: Arc<dyn Agent>,
-    sessions: Arc<dyn SessionService>,
-) -> anyhow::Result<Runner> {
+fn make_runner(agent: Arc<dyn Agent>, sessions: Arc<dyn SessionService>) -> anyhow::Result<Runner> {
     Ok(Runner::builder()
         .app_name(APP)
         .agent(agent)
@@ -52,7 +51,10 @@ async fn create_session(
             state: HashMap::new(),
         })
         .await?;
-    Ok((adk_rust::UserId::new("user")?, adk_rust::SessionId::new(session_id)?))
+    Ok((
+        adk_rust::UserId::new("user")?,
+        adk_rust::SessionId::new(session_id)?,
+    ))
 }
 
 /// Helper: run a single message through the runner and print output.
@@ -63,7 +65,9 @@ async fn run_and_print(
     message: &str,
 ) -> anyhow::Result<()> {
     let content = Content::new("user").with_text(message);
-    let mut stream = runner.run(user_id.clone(), session_id.clone(), content).await?;
+    let mut stream = runner
+        .run(user_id.clone(), session_id.clone(), content)
+        .await?;
     while let Some(event) = stream.next().await {
         let event = event?;
         if let Some(content) = &event.llm_response.content {
@@ -74,7 +78,9 @@ async fn run_and_print(
                     Part::FunctionCall { name, args, .. } => {
                         print!("[tool_call: {name}({args})]")
                     }
-                    Part::FunctionResponse { function_response, .. } => {
+                    Part::FunctionResponse {
+                        function_response, ..
+                    } => {
                         print!("[tool_result: {}]", function_response.response)
                     }
                     _ => {}
@@ -153,7 +159,10 @@ async fn scenario_3_reasoning() -> anyhow::Result<()> {
 async fn scenario_4_tool_calling() -> anyhow::Result<()> {
     println!("=== Scenario 4: Tool calling (gpt-4.1-nano, streaming) ===");
 
-    async fn get_weather(_ctx: Arc<dyn ToolContext>, args: serde_json::Value) -> Result<serde_json::Value> {
+    async fn get_weather(
+        _ctx: Arc<dyn ToolContext>,
+        args: serde_json::Value,
+    ) -> Result<serde_json::Value> {
         let city = args["city"].as_str().unwrap_or("unknown");
         Ok(serde_json::json!({
             "city": city,
@@ -236,14 +245,12 @@ async fn scenario_7_generation_config() -> anyhow::Result<()> {
         LlmAgentBuilder::new("creative")
             .instruction("Be creative and imaginative. One sentence only.")
             .model(model)
-            .generate_content_config(
-                adk_rust::GenerateContentConfig {
-                    temperature: Some(1.5),
-                    top_p: Some(0.95),
-                    max_output_tokens: Some(100),
-                    ..Default::default()
-                }
-            )
+            .generate_content_config(adk_rust::GenerateContentConfig {
+                temperature: Some(1.5),
+                top_p: Some(0.95),
+                max_output_tokens: Some(100),
+                ..Default::default()
+            })
             .build()?,
     );
     let sessions: Arc<dyn SessionService> = Arc::new(InMemorySessionService::new());

@@ -1,6 +1,6 @@
 //! Output Schema Agent Example
 //!
-//! Demonstrates **Output Schema enforcement** on an LlmAgent with Gemini.
+//! Demonstrates **Output Schema enforcement** on an LlmAgent with OpenAI.
 //! The agent is configured with `output_type::<T>()` so it produces structured
 //! JSON matching a Rust type, and we use `extract_typed::<T>()` to deserialize
 //! the response into a strongly-typed struct.
@@ -9,13 +9,13 @@
 //!   1. MovieReview — ask for a structured movie review
 //!   2. Recipe — ask for a structured recipe
 //!
-//! Requires `GOOGLE_API_KEY` at runtime. Without it the example prints
+//! Requires `OPENAI_API_KEY` at runtime. Without it the example prints
 //! instructions and exits gracefully.
 //!
 //! # Usage
 //!
 //! ```bash
-//! export GOOGLE_API_KEY=your-key-here
+//! export OPENAI_API_KEY=your-key-here
 //! cargo run --manifest-path examples/output_schema_agent/Cargo.toml
 //! ```
 
@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 use adk_agent::{LlmAgentBuilder, extract_typed};
 use adk_core::{Agent, Content, Event, RunConfig, SessionId, StreamingMode, UserId};
-use adk_model::GeminiModel;
+use adk_model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_runner::Runner;
 use adk_session::{CreateRequest, InMemorySessionService, SessionService};
 use futures::StreamExt;
@@ -70,7 +70,7 @@ struct Recipe {
 
 const APP_NAME: &str = "output-schema-agent";
 const USER_ID: &str = "demo-user";
-const MODEL_NAME: &str = "gemini-2.5-flash";
+const MODEL_NAME: &str = "gpt-5.6-luna";
 
 // ─── Schema Helpers ──────────────────────────────────────────────────────────
 
@@ -106,9 +106,8 @@ fn gemini_schema<T: JsonSchema>() -> serde_json::Value {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 fn api_key() -> Option<String> {
-    std::env::var("GOOGLE_API_KEY")
+    std::env::var("OPENAI_API_KEY")
         .ok()
-        .or_else(|| std::env::var("GEMINI_API_KEY").ok())
         .filter(|key| !key.trim().is_empty())
 }
 
@@ -117,7 +116,7 @@ fn print_banner() {
     println!("║        Output Schema Agent — Structured LLM Responses       ║");
     println!("║                                                              ║");
     println!("║  Demonstrates: output_type::<T>(), extract_typed::<T>()      ║");
-    println!("║  Model: Gemini 2.5 Flash                                     ║");
+    println!("║  Model: gpt-5.6-luna                                         ║");
     println!("╚══════════════════════════════════════════════════════════════╝");
     println!();
 }
@@ -187,7 +186,9 @@ async fn scenario_movie_review(api_key: &str) -> anyhow::Result<()> {
     println!("  📋 Schema: MovieReview {{ title, rating, summary, pros, cons }}");
     println!();
 
-    let model = Arc::new(GeminiModel::new(api_key, MODEL_NAME)?);
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        api_key, MODEL_NAME,
+    ))?);
 
     let agent = Arc::new(
         LlmAgentBuilder::new("movie-reviewer")
@@ -202,8 +203,12 @@ async fn scenario_movie_review(api_key: &str) -> anyhow::Result<()> {
     );
 
     let runner = make_runner(agent, "movie-review").await?;
-    let events =
-        run_and_collect(&runner, "movie-review", "Write a review of the movie Inception").await?;
+    let events = run_and_collect(
+        &runner,
+        "movie-review",
+        "Write a review of the movie Inception",
+    )
+    .await?;
 
     // Extract typed response
     match extract_typed::<MovieReview>(&events) {
@@ -241,7 +246,9 @@ async fn scenario_recipe(api_key: &str) -> anyhow::Result<()> {
     println!("  📋 Schema: Recipe {{ name, ingredients, steps, prep_time_minutes, ... }}");
     println!();
 
-    let model = Arc::new(GeminiModel::new(api_key, MODEL_NAME)?);
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        api_key, MODEL_NAME,
+    ))?);
 
     let agent = Arc::new(
         LlmAgentBuilder::new("recipe-generator")
@@ -304,18 +311,18 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     print_banner();
 
     let Some(key) = api_key() else {
         println!("⚠️  No API key found.");
         println!();
-        println!("This example requires a Google API key to invoke Gemini.");
-        println!("Set one of the following environment variables:");
+        println!("This example requires an OpenAI API key.");
+        println!("Set the following environment variable:");
         println!();
-        println!("  export GOOGLE_API_KEY=your-key-here");
-        println!("  export GEMINI_API_KEY=your-key-here");
+        println!("  export OPENAI_API_KEY=your-key-here");
         println!();
         println!("Then re-run:");
         println!("  cargo run --manifest-path examples/output_schema_agent/Cargo.toml");

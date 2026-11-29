@@ -12,15 +12,11 @@
 //! - Runner `with_auto_skills_mut`
 
 use adk_core::{Content, Memory, MemoryEntry};
-use adk_memory::{
-    InMemoryMemoryService, MemoryServiceAdapter, MemoryService, SearchRequest,
-};
+use adk_memory::{InMemoryMemoryService, MemoryService, MemoryServiceAdapter, SearchRequest};
 use adk_skill::{
-    SkillInjectorConfig, SkillInjector,
-    discover_skill_files, discover_skill_files_with_extras,
-    discover_instruction_files_with_extras,
-    load_skill_index, load_skill_index_with_extras,
-    parse_skill_markdown,
+    SkillInjector, SkillInjectorConfig, discover_instruction_files_with_extras,
+    discover_skill_files, discover_skill_files_with_extras, load_skill_index,
+    load_skill_index_with_extras, parse_skill_markdown,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -33,9 +29,18 @@ fn main() {
 
         macro_rules! check {
             ($name:expr, $body:expr) => {{
-                match (|| -> Result<(), Box<dyn std::error::Error>> { $body; Ok(()) })() {
-                    Ok(()) => { passed += 1; println!("  ✓ {}", $name); }
-                    Err(e) => { failed += 1; println!("  ✗ {} — {e}", $name); }
+                match (|| -> Result<(), Box<dyn std::error::Error>> {
+                    $body;
+                    Ok(())
+                })() {
+                    Ok(()) => {
+                        passed += 1;
+                        println!("  ✓ {}", $name);
+                    }
+                    Err(e) => {
+                        failed += 1;
+                        println!("  ✗ {} — {e}", $name);
+                    }
                 }
             }};
         }
@@ -65,11 +70,13 @@ fn main() {
             std::fs::write(
                 root.join(".skills/alpha.md"),
                 "---\nname: alpha\ndescription: Alpha skill\n---\nAlpha body.",
-            ).unwrap();
+            )
+            .unwrap();
             std::fs::write(
                 root.join(".claude/skills/beta.md"),
                 "---\nname: beta\ndescription: Beta skill\n---\nBeta body.",
-            ).unwrap();
+            )
+            .unwrap();
 
             check!("discovers from both .skills/ and .claude/skills/", {
                 let files = discover_skill_files(root)?;
@@ -96,30 +103,28 @@ fn main() {
             std::fs::write(
                 root.join(".skills/local.md"),
                 "---\nname: local\ndescription: Local skill\n---\nLocal.",
-            ).unwrap();
+            )
+            .unwrap();
             std::fs::write(
                 extra.path().join("global.md"),
                 "---\nname: global\ndescription: Global skill\n---\nGlobal.",
-            ).unwrap();
+            )
+            .unwrap();
 
             check!("discover_skill_files_with_extras merges local + extra", {
-                let files = discover_skill_files_with_extras(
-                    root, &[extra.path().to_path_buf()],
-                )?;
+                let files = discover_skill_files_with_extras(root, &[extra.path().to_path_buf()])?;
                 assert_eq!(files.len(), 2);
             });
 
             check!("discover_instruction_files_with_extras includes extras", {
-                let files = discover_instruction_files_with_extras(
-                    root, &[extra.path().to_path_buf()],
-                )?;
+                let files =
+                    discover_instruction_files_with_extras(root, &[extra.path().to_path_buf()])?;
                 assert!(files.len() >= 2);
             });
 
             check!("non-existent extra dir is silently skipped", {
-                let files = discover_skill_files_with_extras(
-                    root, &[PathBuf::from("/nonexistent/path")],
-                )?;
+                let files =
+                    discover_skill_files_with_extras(root, &[PathBuf::from("/nonexistent/path")])?;
                 assert_eq!(files.len(), 1); // only local
             });
         }
@@ -140,11 +145,13 @@ fn main() {
             std::fs::write(
                 root.join(".skills/search.md"),
                 "---\nname: search\ndescription: Search code\n---\nUse rg.",
-            ).unwrap();
+            )
+            .unwrap();
             std::fs::write(
                 global.path().join("lint.md"),
                 "---\nname: lint\ndescription: Lint code\n---\nRun clippy.",
-            ).unwrap();
+            )
+            .unwrap();
 
             check!("SkillInjector loads from root + global_skills_dir", {
                 let cfg = SkillInjectorConfig {
@@ -168,17 +175,19 @@ fn main() {
             std::fs::write(
                 root.join(".skills/search.md"),
                 "---\nname: search\ndescription: Local search\n---\nLocal body.",
-            ).unwrap();
+            )
+            .unwrap();
             std::fs::write(
                 global.path().join("search.md"),
                 "---\nname: search\ndescription: Global search\n---\nGlobal body.",
-            ).unwrap();
+            )
+            .unwrap();
 
             check!("project-local skill wins over global with same name", {
-                let index = load_skill_index_with_extras(
-                    root, &[global.path().to_path_buf()],
-                )?;
-                let search_skills: Vec<_> = index.skills().iter()
+                let index = load_skill_index_with_extras(root, &[global.path().to_path_buf()])?;
+                let search_skills: Vec<_> = index
+                    .skills()
+                    .iter()
                     .filter(|s| s.name == "search")
                     .collect();
                 assert_eq!(search_skills.len(), 1);
@@ -217,9 +226,7 @@ triggers:
   - \"*.py\"
 ---
 Body.";
-                let parsed = parse_skill_markdown(
-                    &temp.path().join("dual.md"), content2,
-                )?;
+                let parsed = parse_skill_markdown(&temp.path().join("dual.md"), content2)?;
                 assert!(parsed.trigger);
                 assert_eq!(parsed.triggers, vec!["*.py"]);
             });
@@ -231,9 +238,7 @@ name: notriggers
 description: No triggers
 ---
 Body.";
-                let parsed = parse_skill_markdown(
-                    &temp.path().join("no.md"), content3,
-                )?;
+                let parsed = parse_skill_markdown(&temp.path().join("no.md"), content3)?;
                 assert!(parsed.triggers.is_empty());
             });
 
@@ -243,7 +248,8 @@ Body.";
                 std::fs::write(
                     root.path().join(".skills/rs.md"),
                     "---\nname: rs\ndescription: Rust\ntriggers:\n  - \"*.rs\"\n---\nBody.",
-                ).unwrap();
+                )
+                .unwrap();
                 let index = load_skill_index(root.path())?;
                 let doc = index.find_by_name("rs").unwrap();
                 assert_eq!(doc.triggers, vec!["*.rs"]);
@@ -267,12 +273,13 @@ Body.";
     });
 }
 
-
 async fn validate_memory_add_delete(passed: &mut u32, failed: &mut u32) {
     // Test via MemoryServiceAdapter (which implements adk_core::Memory)
     let service = Arc::new(InMemoryMemoryService::new());
     let adapter = Arc::new(MemoryServiceAdapter::new(
-        service.clone(), "test-app", "user-1",
+        service.clone(),
+        "test-app",
+        "user-1",
     ));
 
     // add() via Memory trait
@@ -281,8 +288,14 @@ async fn validate_memory_add_delete(passed: &mut u32, failed: &mut u32) {
         author: "user".to_string(),
     };
     match adapter.add(entry).await {
-        Ok(()) => { *passed += 1; println!("  ✓ Memory::add succeeds"); }
-        Err(e) => { *failed += 1; println!("  ✗ Memory::add — {e}"); }
+        Ok(()) => {
+            *passed += 1;
+            println!("  ✓ Memory::add succeeds");
+        }
+        Err(e) => {
+            *failed += 1;
+            println!("  ✗ Memory::add — {e}");
+        }
     }
 
     // search() via Memory trait
@@ -293,10 +306,16 @@ async fn validate_memory_add_delete(passed: &mut u32, failed: &mut u32) {
                 println!("  ✗ Memory::search after add — empty results");
             } else {
                 *passed += 1;
-                println!("  ✓ Memory::search after add returns {} result(s)", results.len());
+                println!(
+                    "  ✓ Memory::search after add returns {} result(s)",
+                    results.len()
+                );
             }
         }
-        Err(e) => { *failed += 1; println!("  ✗ Memory::search — {e}"); }
+        Err(e) => {
+            *failed += 1;
+            println!("  ✗ Memory::search — {e}");
+        }
     }
 
     // delete() via Memory trait
@@ -310,7 +329,10 @@ async fn validate_memory_add_delete(passed: &mut u32, failed: &mut u32) {
                 println!("  ✗ Memory::delete returned 0");
             }
         }
-        Err(e) => { *failed += 1; println!("  ✗ Memory::delete — {e}"); }
+        Err(e) => {
+            *failed += 1;
+            println!("  ✗ Memory::delete — {e}");
+        }
     }
 
     // search after delete should be empty
@@ -321,10 +343,16 @@ async fn validate_memory_add_delete(passed: &mut u32, failed: &mut u32) {
                 println!("  ✓ Memory::search after delete returns empty");
             } else {
                 *failed += 1;
-                println!("  ✗ Memory::search after delete — got {} result(s)", results.len());
+                println!(
+                    "  ✗ Memory::search after delete — got {} result(s)",
+                    results.len()
+                );
             }
         }
-        Err(e) => { *failed += 1; println!("  ✗ Memory::search after delete — {e}"); }
+        Err(e) => {
+            *failed += 1;
+            println!("  ✗ Memory::search after delete — {e}");
+        }
     }
 
     // Default Memory impl returns "not implemented"
@@ -336,10 +364,13 @@ async fn validate_memory_add_delete(passed: &mut u32, failed: &mut u32) {
         }
     }
     let ro = ReadOnlyMemory;
-    match ro.add(MemoryEntry {
-        content: Content::new("user").with_text("test"),
-        author: "test".to_string(),
-    }).await {
+    match ro
+        .add(MemoryEntry {
+            content: Content::new("user").with_text("test"),
+            author: "test".to_string(),
+        })
+        .await
+    {
         Err(e) if e.to_string().contains("not implemented") => {
             *passed += 1;
             println!("  ✓ default Memory::add returns 'not implemented'");
@@ -365,35 +396,49 @@ async fn validate_memory_service_add_delete(passed: &mut u32, failed: &mut u32) 
     let service = InMemoryMemoryService::new();
 
     // add_entry
-    let entry = adk_memory::MemoryEntry {
-        content: Content::new("user").with_text("Tokyo is the capital of Japan"),
-        author: "user".to_string(),
-        timestamp: chrono::Utc::now(),
-    };
+    let entry = adk_memory::MemoryEntry::new(
+        Content::new("user").with_text("Tokyo is the capital of Japan"),
+        "user",
+    );
     match service.add_entry("app", "user1", entry).await {
-        Ok(()) => { *passed += 1; println!("  ✓ add_entry succeeds"); }
-        Err(e) => { *failed += 1; println!("  ✗ add_entry — {e}"); }
+        Ok(()) => {
+            *passed += 1;
+            println!("  ✓ add_entry succeeds");
+        }
+        Err(e) => {
+            *failed += 1;
+            println!("  ✗ add_entry — {e}");
+        }
     }
 
     // search
-    match service.search(SearchRequest {
-        query: "Tokyo capital".to_string(),
-        app_name: "app".to_string(),
-        user_id: "user1".to_string(),
-        limit: None,
-        min_score: None,
-        project_id: None,
-    }).await {
+    match service
+        .search(SearchRequest {
+            query: "Tokyo capital".to_string(),
+            app_name: "app".to_string(),
+            user_id: "user1".to_string(),
+            limit: None,
+            min_score: None,
+            project_id: None,
+        })
+        .await
+    {
         Ok(resp) => {
             if resp.memories.is_empty() {
                 *failed += 1;
                 println!("  ✗ search after add_entry — empty");
             } else {
                 *passed += 1;
-                println!("  ✓ search after add_entry returns {} result(s)", resp.memories.len());
+                println!(
+                    "  ✓ search after add_entry returns {} result(s)",
+                    resp.memories.len()
+                );
             }
         }
-        Err(e) => { *failed += 1; println!("  ✗ search — {e}"); }
+        Err(e) => {
+            *failed += 1;
+            println!("  ✗ search — {e}");
+        }
     }
 
     // delete_entries
@@ -407,28 +452,40 @@ async fn validate_memory_service_add_delete(passed: &mut u32, failed: &mut u32) 
                 println!("  ✗ delete_entries returned 0");
             }
         }
-        Err(e) => { *failed += 1; println!("  ✗ delete_entries — {e}"); }
+        Err(e) => {
+            *failed += 1;
+            println!("  ✗ delete_entries — {e}");
+        }
     }
 
     // search after delete
-    match service.search(SearchRequest {
-        query: "Tokyo".to_string(),
-        app_name: "app".to_string(),
-        user_id: "user1".to_string(),
-        limit: None,
-        min_score: None,
-        project_id: None,
-    }).await {
+    match service
+        .search(SearchRequest {
+            query: "Tokyo".to_string(),
+            app_name: "app".to_string(),
+            user_id: "user1".to_string(),
+            limit: None,
+            min_score: None,
+            project_id: None,
+        })
+        .await
+    {
         Ok(resp) => {
             if resp.memories.is_empty() {
                 *passed += 1;
                 println!("  ✓ search after delete_entries returns empty");
             } else {
                 *failed += 1;
-                println!("  ✗ search after delete — got {} result(s)", resp.memories.len());
+                println!(
+                    "  ✗ search after delete — got {} result(s)",
+                    resp.memories.len()
+                );
             }
         }
-        Err(e) => { *failed += 1; println!("  ✗ search after delete — {e}"); }
+        Err(e) => {
+            *failed += 1;
+            println!("  ✗ search after delete — {e}");
+        }
     }
 }
 
@@ -454,14 +511,17 @@ async fn validate_adapter_forwarding(passed: &mut u32, failed: &mut u32) {
     }
 
     // Search directly on service to confirm data landed
-    let direct = service.search(SearchRequest {
-        query: "forwarding test".to_string(),
-        app_name: "app".to_string(),
-        user_id: "user".to_string(),
-        limit: None,
-        min_score: None,
-        project_id: None,
-    }).await.unwrap();
+    let direct = service
+        .search(SearchRequest {
+            query: "forwarding test".to_string(),
+            app_name: "app".to_string(),
+            user_id: "user".to_string(),
+            limit: None,
+            min_score: None,
+            project_id: None,
+        })
+        .await
+        .unwrap();
     if direct.memories.is_empty() {
         *failed += 1;
         println!("  ✗ direct service search — empty");
@@ -482,20 +542,27 @@ async fn validate_adapter_forwarding(passed: &mut u32, failed: &mut u32) {
 }
 
 async fn validate_runner_mut(passed: &mut u32, failed: &mut u32) {
+    use adk_core::{Agent, Event, InvocationContext};
     use adk_runner::Runner;
     use adk_session::InMemorySessionService;
-    use adk_core::{Agent, InvocationContext, Event};
     use futures::stream::BoxStream;
 
     // Minimal agent for Runner construction
     struct NoopAgent;
     #[async_trait::async_trait]
     impl Agent for NoopAgent {
-        fn name(&self) -> &str { "noop" }
-        fn description(&self) -> &str { "noop agent" }
-        fn sub_agents(&self) -> &[Arc<dyn Agent>] { &[] }
+        fn name(&self) -> &str {
+            "noop"
+        }
+        fn description(&self) -> &str {
+            "noop agent"
+        }
+        fn sub_agents(&self) -> &[Arc<dyn Agent>] {
+            &[]
+        }
         async fn run(
-            &self, _ctx: Arc<dyn InvocationContext>,
+            &self,
+            _ctx: Arc<dyn InvocationContext>,
         ) -> adk_core::Result<BoxStream<'static, adk_core::Result<Event>>> {
             Ok(Box::pin(futures::stream::empty()))
         }
@@ -507,7 +574,8 @@ async fn validate_runner_mut(passed: &mut u32, failed: &mut u32) {
     std::fs::write(
         root.join(".skills/test.md"),
         "---\nname: test-skill\ndescription: Test\n---\nTest body.",
-    ).unwrap();
+    )
+    .unwrap();
 
     // Build runner
     #[allow(deprecated)]
@@ -515,7 +583,8 @@ async fn validate_runner_mut(passed: &mut u32, failed: &mut u32) {
         .app_name("test")
         .agent(Arc::new(NoopAgent))
         .session_service(Arc::new(InMemorySessionService::new()))
-        .build().unwrap();
+        .build()
+        .unwrap();
 
     // with_auto_skills_mut borrows mutably
     match runner.with_auto_skills_mut(root, SkillInjectorConfig::default()) {

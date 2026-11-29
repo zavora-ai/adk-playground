@@ -1,5 +1,6 @@
 use adk_rust::graph::{AgentNode, ExecutionConfig};
-use adk_rust::graph::{NodeOutput, StateGraph, END, START};
+use adk_rust::graph::{END, NodeOutput, START, StateGraph};
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use serde_json::json;
 use std::collections::HashMap;
@@ -21,8 +22,11 @@ use std::sync::Arc;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     println!("=== Action + Agent: Content Pipeline ===");
     println!("    SET → Research → TRANSFORM → Write → TRANSFORM → SWITCH → Edit/Publish\n");
@@ -63,10 +67,17 @@ async fn main() -> anyhow::Result<()> {
     // Agent nodes with mappers
     let researcher_node = AgentNode::new(researcher)
         .with_input_mapper(|state| {
-            let topic = state.get("topic").and_then(|v| v.as_str()).unwrap_or("technology");
-            let audience = state.get("audience").and_then(|v| v.as_str()).unwrap_or("developers");
+            let topic = state
+                .get("topic")
+                .and_then(|v| v.as_str())
+                .unwrap_or("technology");
+            let audience = state
+                .get("audience")
+                .and_then(|v| v.as_str())
+                .unwrap_or("developers");
             Content::new("user").with_text(&format!(
-                "Research this topic for a {} audience: {}", audience, topic
+                "Research this topic for a {} audience: {}",
+                audience, topic
             ))
         })
         .with_output_mapper(|events| {
@@ -75,7 +86,9 @@ async fn main() -> anyhow::Result<()> {
             for event in events {
                 if let Some(content) = event.content() {
                     for part in &content.parts {
-                        if let Some(text) = part.text() { research.push_str(text); }
+                        if let Some(text) = part.text() {
+                            research.push_str(text);
+                        }
                     }
                 }
             }
@@ -87,7 +100,8 @@ async fn main() -> anyhow::Result<()> {
     let writer_node = AgentNode::new(writer)
         .with_input_mapper(|state| {
             let brief = state.get("brief").and_then(|v| v.as_str()).unwrap_or("");
-            Content::new("user").with_text(&format!("Write a blog post from this brief:\n{}", brief))
+            Content::new("user")
+                .with_text(&format!("Write a blog post from this brief:\n{}", brief))
         })
         .with_output_mapper(|events| {
             let mut updates = HashMap::new();
@@ -95,7 +109,9 @@ async fn main() -> anyhow::Result<()> {
             for event in events {
                 if let Some(content) = event.content() {
                     for part in &content.parts {
-                        if let Some(text) = part.text() { draft.push_str(text); }
+                        if let Some(text) = part.text() {
+                            draft.push_str(text);
+                        }
                     }
                 }
             }
@@ -115,7 +131,9 @@ async fn main() -> anyhow::Result<()> {
             for event in events {
                 if let Some(content) = event.content() {
                     for part in &content.parts {
-                        if let Some(text) = part.text() { final_text.push_str(text); }
+                        if let Some(text) = part.text() {
+                            final_text.push_str(text);
+                        }
                     }
                 }
             }
@@ -125,15 +143,29 @@ async fn main() -> anyhow::Result<()> {
         });
 
     let graph = StateGraph::with_channels(&[
-        "topic", "audience", "max_words",
-        "research", "brief", "draft",
-        "word_count", "reading_time", "needs_edit",
+        "topic",
+        "audience",
+        "max_words",
+        "research",
+        "brief",
+        "draft",
+        "word_count",
+        "reading_time",
+        "needs_edit",
         "final_article",
     ])
     // Step 1: SET — Load config into state
     .add_node_fn("load_config", |ctx| async move {
-        let topic = ctx.get("topic").and_then(|v| v.as_str()).unwrap_or("Rust").to_string();
-        let audience = ctx.get("audience").and_then(|v| v.as_str()).unwrap_or("developers").to_string();
+        let topic = ctx
+            .get("topic")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Rust")
+            .to_string();
+        let audience = ctx
+            .get("audience")
+            .and_then(|v| v.as_str())
+            .unwrap_or("developers")
+            .to_string();
         println!("  📦 SET: topic={}, audience={}", topic, audience);
         Ok(NodeOutput::new()
             .with_update("topic", json!(topic))
@@ -162,7 +194,10 @@ async fn main() -> anyhow::Result<()> {
         let word_count = draft.split_whitespace().count();
         let reading_time = (word_count as f64 / 200.0).ceil() as u64; // ~200 wpm
         let needs_edit = word_count < 50; // too short = needs editing
-        println!("  🔄 TRANSFORM: {} words, ~{} min read, needs_edit={}", word_count, reading_time, needs_edit);
+        println!(
+            "  🔄 TRANSFORM: {} words, ~{} min read, needs_edit={}",
+            word_count, reading_time, needs_edit
+        );
         Ok(NodeOutput::new()
             .with_update("word_count", json!(word_count))
             .with_update("reading_time", json!(reading_time))
@@ -185,8 +220,15 @@ async fn main() -> anyhow::Result<()> {
     .add_conditional_edges(
         "add_metadata",
         |state| {
-            let needs_edit = state.get("needs_edit").and_then(|v| v.as_bool()).unwrap_or(true);
-            if needs_edit { "editor".to_string() } else { "publish".to_string() }
+            let needs_edit = state
+                .get("needs_edit")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            if needs_edit {
+                "editor".to_string()
+            } else {
+                "publish".to_string()
+            }
         },
         [("editor", "editor"), ("publish", "publish")],
     )
@@ -195,19 +237,36 @@ async fn main() -> anyhow::Result<()> {
     .compile()?;
 
     let mut input = HashMap::new();
-    input.insert("topic".to_string(), json!("Why Rust is great for building AI agents"));
+    input.insert(
+        "topic".to_string(),
+        json!("Why Rust is great for building AI agents"),
+    );
     input.insert("audience".to_string(), json!("software engineers"));
 
-    let result = graph.invoke(input, ExecutionConfig::new("content-1")).await?;
+    let result = graph
+        .invoke(input, ExecutionConfig::new("content-1"))
+        .await?;
 
     println!("\n=== Published Article ===");
-    println!("Words: {} | Reading time: ~{} min",
-        result.get("word_count").and_then(|v| v.as_u64()).unwrap_or(0),
-        result.get("reading_time").and_then(|v| v.as_u64()).unwrap_or(0));
-    println!("{}", result.get("final_article")
-        .or(result.get("draft"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("No article"));
+    println!(
+        "Words: {} | Reading time: ~{} min",
+        result
+            .get("word_count")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0),
+        result
+            .get("reading_time")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0)
+    );
+    println!(
+        "{}",
+        result
+            .get("final_article")
+            .or(result.get("draft"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("No article")
+    );
 
     println!("\n=== Pipeline Complete ===");
     println!("• SET loaded config (deterministic, free)");

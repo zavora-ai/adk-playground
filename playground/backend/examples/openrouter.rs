@@ -59,7 +59,8 @@ const DEFAULT_IMAGE_URL: &str =
 const DEFAULT_PDF_URL: &str =
     "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf";
 const MAX_OUTPUT_TOKENS: i32 = 256;
-type ScenarioFuture = std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>> + Send>>;
+type ScenarioFuture =
+    std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>> + Send>>;
 type ScenarioFn = fn() -> ScenarioFuture;
 
 fn load_dotenv() {
@@ -114,8 +115,7 @@ fn separator(title: &str) {
 }
 
 fn env_or(key: &str, default: &str) -> String {
-    env_value(key)
-        .unwrap_or_else(|| default.to_string())
+    env_value(key).unwrap_or_else(|| default.to_string())
 }
 
 fn env_flag(key: &str) -> bool {
@@ -130,7 +130,10 @@ fn env_flag(key: &str) -> bool {
 fn make_model(model_name: &str, api_mode: OpenRouterApiMode) -> Arc<OpenRouterClient> {
     let api_key = env_value("OPENROUTER_API_KEY").expect("OPENROUTER_API_KEY must be set");
     let config = OpenRouterConfig::new(api_key, model_name)
-        .with_base_url(env_or("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"))
+        .with_base_url(env_or(
+            "OPENROUTER_BASE_URL",
+            "https://openrouter.ai/api/v1",
+        ))
         .with_http_referer(env_or("OPENROUTER_SITE_URL", DEFAULT_SITE_URL))
         .with_title(env_or("OPENROUTER_APP_NAME", DEFAULT_APP_NAME))
         .with_default_api_mode(api_mode);
@@ -139,7 +142,10 @@ fn make_model(model_name: &str, api_mode: OpenRouterApiMode) -> Arc<OpenRouterCl
 }
 
 fn base_generation_config() -> GenerateContentConfig {
-    GenerateContentConfig { max_output_tokens: Some(MAX_OUTPUT_TOKENS), ..Default::default() }
+    GenerateContentConfig {
+        max_output_tokens: Some(MAX_OUTPUT_TOKENS),
+        ..Default::default()
+    }
 }
 
 fn config_with_options(options: OpenRouterRequestOptions) -> GenerateContentConfig {
@@ -185,7 +191,9 @@ async fn collect_text(
     session_id: &str,
     content: Content,
 ) -> anyhow::Result<String> {
-    let mut stream = runner.run(UserId::new("user")?, SessionId::new(session_id)?, content).await?;
+    let mut stream = runner
+        .run(UserId::new("user")?, SessionId::new(session_id)?, content)
+        .await?;
     let mut full_text = String::new();
 
     while let Some(event) = stream.next().await {
@@ -254,8 +262,9 @@ async fn test_streaming_chat() -> anyhow::Result<()> {
     let runner = make_runner(agent, "streaming").await?;
     let content = Content::new("user")
         .with_text("Output exactly five lines containing only 1, 2, 3, 4, and 5 in that order.");
-    let mut stream =
-        runner.run(UserId::new("user")?, SessionId::new("streaming")?, content).await?;
+    let mut stream = runner
+        .run(UserId::new("user")?, SessionId::new("streaming")?, content)
+        .await?;
 
     let mut partial_count = 0usize;
     let mut full_text = String::new();
@@ -277,7 +286,10 @@ async fn test_streaming_chat() -> anyhow::Result<()> {
 
     println!();
     println!("Received {partial_count} streaming partial events");
-    assert!(partial_count > 0, "streaming chat should yield partial events");
+    assert!(
+        partial_count > 0,
+        "streaming chat should yield partial events"
+    );
     assert!(
         full_text.contains('1') && full_text.contains('5'),
         "streaming output should include the requested sequence"
@@ -309,15 +321,19 @@ async fn test_function_calling() -> anyhow::Result<()> {
 
     let model_name = env_or("OPENROUTER_MODEL", DEFAULT_MODEL);
     let model = make_model(&model_name, OpenRouterApiMode::ChatCompletions);
-    let tool = Arc::new(FunctionTool::new(
-        "get_weather",
-        "Get the current weather for a city.",
-        get_weather,
-    )
-    .with_parameters_schema::<WeatherArgs>());
+    let tool = Arc::new(
+        FunctionTool::new(
+            "get_weather",
+            "Get the current weather for a city.",
+            get_weather,
+        )
+        .with_parameters_schema::<WeatherArgs>(),
+    );
     let agent = Arc::new(
         LlmAgentBuilder::new("openrouter-tools")
-            .instruction("Use tools when they are relevant, then summarize the result for the user.")
+            .instruction(
+                "Use tools when they are relevant, then summarize the result for the user.",
+            )
             .model(model)
             .tool(tool)
             .generate_content_config(base_generation_config())
@@ -326,7 +342,9 @@ async fn test_function_calling() -> anyhow::Result<()> {
 
     let runner = make_runner(agent, "tools").await?;
     let content = Content::new("user").with_text("What's the weather in Nairobi right now?");
-    let mut stream = runner.run(UserId::new("user")?, SessionId::new("tools")?, content).await?;
+    let mut stream = runner
+        .run(UserId::new("user")?, SessionId::new("tools")?, content)
+        .await?;
 
     let mut saw_function_call = false;
     let mut saw_tool_response = false;
@@ -346,7 +364,9 @@ async fn test_function_calling() -> anyhow::Result<()> {
                             saw_final_text = true;
                         }
                     }
-                    Part::FunctionResponse { function_response, .. } => {
+                    Part::FunctionResponse {
+                        function_response, ..
+                    } => {
                         println!("  ← tool result: {}", function_response.response);
                         saw_tool_response = true;
                     }
@@ -432,8 +452,9 @@ async fn test_responses_mode_reasoning() -> anyhow::Result<()> {
     let runner = make_runner(agent, "responses").await?;
     let content = Content::new("user")
         .with_text("What is 127 * 83? Think briefly, then answer in one sentence.");
-    let mut stream =
-        runner.run(UserId::new("user")?, SessionId::new("responses")?, content).await?;
+    let mut stream = runner
+        .run(UserId::new("user")?, SessionId::new("responses")?, content)
+        .await?;
 
     let mut saw_text = false;
     let mut saw_thinking = false;
@@ -469,7 +490,10 @@ async fn test_responses_mode_reasoning() -> anyhow::Result<()> {
     println!();
 
     if let Some(metadata) = final_provider_metadata.as_ref() {
-        println!("provider metadata keys: {:?}", provider_metadata_keys(metadata));
+        println!(
+            "provider metadata keys: {:?}",
+            provider_metadata_keys(metadata)
+        );
     }
     if !saw_thinking {
         println!("  [note] no Part::Thinking was emitted for this model/account setup");
@@ -512,8 +536,14 @@ async fn test_routing_and_fallback() -> anyhow::Result<()> {
     )
     .await?;
 
-    println!("configured fallback models: {:?}", fallback_models(&primary_model));
-    assert!(!text.trim().is_empty(), "routing scenario should return text");
+    println!(
+        "configured fallback models: {:?}",
+        fallback_models(&primary_model)
+    );
+    assert!(
+        !text.trim().is_empty(),
+        "routing scenario should return text"
+    );
     println!("✓ Provider routing and fallback passed");
     Ok(())
 }
@@ -578,7 +608,10 @@ async fn test_web_search() -> anyhow::Result<()> {
     println!();
     println!("citation sources observed: {citation_count}");
 
-    assert!(!full_text.trim().is_empty(), "web search scenario should return text");
+    assert!(
+        !full_text.trim().is_empty(),
+        "web search scenario should return text"
+    );
     println!("✓ Built-in web search passed");
     Ok(())
 }
@@ -606,18 +639,21 @@ async fn test_multimodal_and_plugins() -> anyhow::Result<()> {
             .with_file_uri("image/jpeg", image_url),
     )
     .await?;
-    assert!(!image_text.trim().is_empty(), "image input should return text");
+    assert!(
+        !image_text.trim().is_empty(),
+        "image input should return text"
+    );
 
     if env_flag("OPENROUTER_ENABLE_PDF") {
         println!("\n  [pdf]");
         let pdf_model = make_model(&model_name, OpenRouterApiMode::ChatCompletions);
-        let pdf_config = config_with_options(
-            OpenRouterRequestOptions::default().with_plugin(OpenRouterPlugin {
+        let pdf_config = config_with_options(OpenRouterRequestOptions::default().with_plugin(
+            OpenRouterPlugin {
                 id: "file-parser".to_string(),
                 enabled: Some(true),
                 ..Default::default()
-            }),
-        );
+            },
+        ));
         let pdf_agent = Arc::new(
             LlmAgentBuilder::new("openrouter-pdf")
                 .instruction("Summarize the provided PDF briefly.")
@@ -631,7 +667,10 @@ async fn test_multimodal_and_plugins() -> anyhow::Result<()> {
             "pdf",
             Content::new("user")
                 .with_text("Summarize this PDF in one sentence.")
-                .with_file_uri("application/pdf", env_or("OPENROUTER_PDF_URL", DEFAULT_PDF_URL)),
+                .with_file_uri(
+                    "application/pdf",
+                    env_or("OPENROUTER_PDF_URL", DEFAULT_PDF_URL),
+                ),
         )
         .await?;
         assert!(!pdf_text.trim().is_empty(), "pdf input should return text");
@@ -682,8 +721,14 @@ async fn test_discovery() -> anyhow::Result<()> {
         Err(err) => println!("credits lookup failed for this key: {err}"),
     }
 
-    assert!(!models.is_empty(), "discovery should return at least one model");
-    assert!(!providers.is_empty(), "discovery should return at least one provider");
+    assert!(
+        !models.is_empty(),
+        "discovery should return at least one model"
+    );
+    assert!(
+        !providers.is_empty(),
+        "discovery should return at least one provider"
+    );
     println!("✓ Native discovery APIs passed");
     Ok(())
 }
@@ -698,13 +743,23 @@ async fn main() -> anyhow::Result<()> {
 
     let scenarios: Vec<(&str, ScenarioFn)> = vec![
         ("Basic text generation", || Box::pin(test_basic_chat())),
-        ("Streaming text generation", || Box::pin(test_streaming_chat())),
+        ("Streaming text generation", || {
+            Box::pin(test_streaming_chat())
+        }),
         ("Function calling", || Box::pin(test_function_calling())),
-        ("Conversation continuation", || Box::pin(test_session_continuation())),
-        ("Responses mode reasoning", || Box::pin(test_responses_mode_reasoning())),
-        ("Routing and fallback", || Box::pin(test_routing_and_fallback())),
+        ("Conversation continuation", || {
+            Box::pin(test_session_continuation())
+        }),
+        ("Responses mode reasoning", || {
+            Box::pin(test_responses_mode_reasoning())
+        }),
+        ("Routing and fallback", || {
+            Box::pin(test_routing_and_fallback())
+        }),
         ("Built-in web search", || Box::pin(test_web_search())),
-        ("Multimodal and plugins", || Box::pin(test_multimodal_and_plugins())),
+        ("Multimodal and plugins", || {
+            Box::pin(test_multimodal_and_plugins())
+        }),
         ("Native discovery", || Box::pin(test_discovery())),
     ];
 

@@ -10,10 +10,10 @@
 //
 // Requires: GOOGLE_API_KEY
 
+use adk_realtime::RealtimeModel;
 use adk_realtime::config::{RealtimeConfig, ToolDefinition};
 use adk_realtime::events::{ServerEvent, ToolResponse};
 use adk_realtime::gemini::{GeminiLiveBackend, GeminiRealtimeModel};
-use adk_realtime::{RealtimeModel, RealtimeSessionExt};
 use serde_json::json;
 
 fn get_weather(city: &str) -> String {
@@ -25,7 +25,8 @@ fn get_weather(city: &str) -> String {
         "paris" => (17, "Light rain", 70),
         _ => (20, "Clear", 50),
     };
-    json!({"city": city, "temperature_c": temp, "condition": cond, "humidity_pct": humidity}).to_string()
+    json!({"city": city, "temperature_c": temp, "condition": cond, "humidity_pct": humidity})
+        .to_string()
 }
 
 fn get_time(timezone: &str) -> String {
@@ -37,7 +38,8 @@ fn get_time(timezone: &str) -> String {
         "cet" | "europe/paris" => ("+01:00", "Central European Time"),
         _ => ("+00:00", "UTC"),
     };
-    json!({"timezone": label, "utc_offset": offset, "current_time": "2026-03-29T14:30:00"}).to_string()
+    json!({"timezone": label, "utc_offset": offset, "current_time": "2026-03-29T14:30:00"})
+        .to_string()
 }
 
 #[tokio::main]
@@ -48,7 +50,7 @@ async fn main() -> anyhow::Result<()> {
     println!("=== Gemini Live — Voice Agent with Tools ===\n");
 
     let backend = GeminiLiveBackend::studio(&api_key);
-    let model = GeminiRealtimeModel::new(backend, "gemini-2.0-flash-live-001");
+    let model = GeminiRealtimeModel::new(backend, "gemini-3.1-flash-live-preview");
 
     let weather_tool = ToolDefinition::new("get_weather")
         .with_description("Get current weather for a city")
@@ -95,27 +97,43 @@ async fn main() -> anyhow::Result<()> {
     loop {
         let event = match session.next_event().await {
             Some(Ok(ev)) => ev,
-            Some(Err(e)) => { println!("❌ Error: {}", e); break; }
+            Some(Err(e)) => {
+                println!("❌ Error: {}", e);
+                break;
+            }
             None => break,
         };
         event_count += 1;
 
         match event {
-            ServerEvent::FunctionCallDone { name, arguments, call_id, .. } => {
-                println!("🔧 Tool: {}({})", name, &arguments[..arguments.len().min(60)]);
+            ServerEvent::FunctionCallDone {
+                name,
+                arguments,
+                call_id,
+                ..
+            } => {
+                println!(
+                    "🔧 Tool: {}({})",
+                    name,
+                    &arguments[..arguments.len().min(60)]
+                );
                 let result = match name.as_str() {
                     "get_weather" => {
-                        let args: serde_json::Value = serde_json::from_str(&arguments).unwrap_or(json!({}));
+                        let args: serde_json::Value =
+                            serde_json::from_str(&arguments).unwrap_or(json!({}));
                         get_weather(args["city"].as_str().unwrap_or("unknown"))
                     }
                     "get_current_time" => {
-                        let args: serde_json::Value = serde_json::from_str(&arguments).unwrap_or(json!({}));
+                        let args: serde_json::Value =
+                            serde_json::from_str(&arguments).unwrap_or(json!({}));
                         get_time(args["timezone"].as_str().unwrap_or("UTC"))
                     }
                     _ => json!({"error": "unknown tool"}).to_string(),
                 };
                 println!("   → {}", &result[..result.len().min(80)]);
-                session.send_tool_response(ToolResponse::from_string(call_id, result)).await?;
+                session
+                    .send_tool_response(ToolResponse::from_string(call_id, result))
+                    .await?;
             }
             ServerEvent::TextDelta { delta, .. } => {
                 print!("{}", delta);
@@ -139,7 +157,9 @@ async fn main() -> anyhow::Result<()> {
             }
             _ => {}
         }
-        if event_count > 300 { break; }
+        if event_count > 300 {
+            break;
+        }
     }
 
     println!("\n🤖 Response: {}", &full_text[..full_text.len().min(200)]);

@@ -9,6 +9,8 @@
 //! - Retrieving a specific agent by name via `GET /api/agents/{name}`
 //! - Filtering agents by tag via query parameters
 //! - Deleting an agent and verifying removal with 404
+//! - Authenticating every request through a `RequestContextExtractor`; the caller who
+//!   registers a card owns it, and only the owner can delete it
 //!
 //! ## Prerequisites
 //! - No LLM provider or API keys required — this is a pure HTTP API demo
@@ -20,8 +22,38 @@
 
 use std::sync::Arc;
 
+use adk_server::auth_bridge::{RequestContext, RequestContextError, RequestContextExtractor};
 use adk_server::registry::{AgentCard, InMemoryAgentRegistryStore, registry_router};
+use axum::http::request::Parts;
 use tracing_subscriber::EnvFilter;
+
+/// The demo's bearer token; a real deployment validates tokens with its identity provider.
+const DEMO_TOKEN: &str = "example-token";
+
+/// Maps `Bearer example-token` to the user `demo-user` and refuses every other request.
+struct DemoBearer;
+
+#[async_trait::async_trait]
+impl RequestContextExtractor for DemoBearer {
+    async fn extract(&self, parts: &Parts) -> Result<RequestContext, RequestContextError> {
+        let token = parts
+            .headers
+            .get("authorization")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.strip_prefix("Bearer "))
+            .ok_or(RequestContextError::MissingAuth)?;
+        if token != DEMO_TOKEN {
+            return Err(RequestContextError::InvalidToken(
+                "unknown token".to_string(),
+            ));
+        }
+        Ok(RequestContext {
+            user_id: "demo-user".to_string(),
+            scopes: vec![],
+            metadata: Default::default(),
+        })
+    }
+}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -31,7 +63,8 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     println!("╔══════════════════════════════════════════╗");
     println!("║  Agent Registry — ADK-Rust v0.8.0        ║");
@@ -44,9 +77,10 @@ async fn main() -> anyhow::Result<()> {
     println!("📦 Created in-memory agent registry store\n");
 
     // --- Step 2: Build the Axum router with registry routes ---
-    // registry_router() returns a Router with CRUD endpoints for agent cards.
+    // registry_router() returns a Router with CRUD endpoints for agent cards, and
+    // authenticates every request through the extractor it is given.
     // We nest it under /api to get /api/agents and /api/agents/{name}.
-    let app = axum::Router::new().nest("/api", registry_router(store));
+    let app = axum::Router::new().nest("/api", registry_router(store, Arc::new(DemoBearer)));
 
     // --- Step 3: Start the HTTP server on a random port ---
     // Binding to 127.0.0.1:0 lets the OS assign an available port.
@@ -60,7 +94,7 @@ async fn main() -> anyhow::Result<()> {
     });
 
     // Build a reqwest client for calling the registry API.
-    // All routes require an Authorization header (any non-empty value).
+    // Every route requires the bearer token DemoBearer accepts.
     let client = reqwest::Client::new();
     let base_url = format!("http://{addr}/api");
     let auth_header = "Bearer example-token";
@@ -79,19 +113,26 @@ async fn main() -> anyhow::Result<()> {
         output_modes: vec!["text".to_string()],
         created_at: "2025-01-15T10:00:00Z".to_string(),
         updated_at: None,
+        // The server records the authenticated caller as the owner.
+        owner: None,
     };
 
     let qa_agent = AgentCard {
         name: "qa-agent".to_string(),
         version: "2.0.0".to_string(),
         description: Some("A question-answering agent for technical support".to_string()),
-        tags: vec!["qa".to_string(), "search".to_string(), "support".to_string()],
+        tags: vec![
+            "qa".to_string(),
+            "search".to_string(),
+            "support".to_string(),
+        ],
         endpoint_url: Some("https://example.com/agents/qa".to_string()),
         capabilities: vec!["text".to_string()],
         input_modes: vec!["text".to_string()],
         output_modes: vec!["text".to_string()],
         created_at: "2025-01-15T11:00:00Z".to_string(),
         updated_at: None,
+        owner: None,
     };
 
     // Register the search agent
@@ -181,10 +222,7 @@ async fn main() -> anyhow::Result<()> {
         resp.status().canonical_reason().unwrap_or("")
     );
     let filtered: Vec<serde_json::Value> = resp.json().await?;
-    println!(
-        "  Found {} agent(s) with tag 'search':",
-        filtered.len()
-    );
+    println!("  Found {} agent(s) with tag 'search':", filtered.len());
     for agent in &filtered {
         println!(
             "    - {} (tags: {:?})",
@@ -206,20 +244,14 @@ async fn main() -> anyhow::Result<()> {
         resp.status().canonical_reason().unwrap_or("")
     );
     let filtered: Vec<serde_json::Value> = resp.json().await?;
-    println!(
-        "  Found {} agent(s) with tag 'support':",
-        filtered.len()
-    );
+    println!("  Found {} agent(s) with tag 'support':", filtered.len());
     for agent in &filtered {
-        println!(
-            "    - {}",
-            agent["name"].as_str().unwrap_or("?")
-        );
+        println!("    - {}", agent["name"].as_str().unwrap_or("?"));
     }
     println!();
 
     // --- Step 8: Delete an agent and verify removal ---
-    // DELETE /api/agents/{name} returns 204 No Content on success.
+    // DELETE /api/agents/{name} returns 204 No Content when the caller owns the card.
     // A subsequent GET should return 404 Not Found.
     println!("── Delete Agent and Verify ─────────────────────");
 

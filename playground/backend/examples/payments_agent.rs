@@ -174,10 +174,7 @@ async fn checkout(args: CheckoutArgs) -> adk_tool::Result<serde_json::Value> {
         state.cart_items.clone()
     };
 
-    let total: i64 = cart_items
-        .iter()
-        .map(|l| l.total_price.amount_minor)
-        .sum();
+    let total: i64 = cart_items.iter().map(|l| l.total_price.amount_minor).sum();
     let cart = Cart {
         cart_id: Some("cart-agent-1".to_string()),
         lines: cart_items.clone(),

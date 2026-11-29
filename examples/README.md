@@ -162,5 +162,6 @@ memory; the `sed` above leaves them as they are. `warehouse-watch` pins
 | [`video_avatar`](video_avatar/) | Video Avatar Example |
 | [`vision-live-desk`](vision-live-desk/) | Desk Watch — an agent that watches your desk through a camera |
 | [`vision-memory`](vision-memory/) | Recall — an agent with visual memory |
+| [`voice_order_desk`](voice_order_desk/) | Voice Order Desk — a spoken question transcribed on the Mac's GPU, answered by an agent with a tool |
 | [`warehouse-watch`](warehouse-watch/) | Warehouse Watch — near-misses on the warehouse floor, put to the shift supervisor |
 | [`yaml_agent`](yaml_agent/) | YAML Agent Definition Example |

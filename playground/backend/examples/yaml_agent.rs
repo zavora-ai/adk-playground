@@ -94,6 +94,32 @@ impl ToolRegistry for EmptyToolRegistry {
 // Main
 // ---------------------------------------------------------------------------
 
+/// `agents/researcher.yaml`.
+const RESEARCHER_YAML: &str = r#"name: researcher
+description: "A research assistant that answers questions"
+model:
+  provider: gemini
+  model_id: gemini-3.7-flash
+instructions: |
+  You are a research assistant. Answer questions concisely
+  with factual information.
+config:
+  max_tokens: 1024
+"#;
+
+/// `agents/assistant.yaml`, which names the researcher as a sub-agent.
+const ASSISTANT_YAML: &str = r#"name: assistant
+description: "A helpful assistant that delegates research tasks"
+model:
+  provider: gemini
+  model_id: gemini-3.7-flash
+instructions: |
+  You are a helpful assistant. For research questions,
+  delegate to the researcher sub-agent.
+sub_agents:
+  - ref: researcher
+"#;
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     // --- Environment Setup ---
@@ -126,8 +152,14 @@ async fn main() -> anyhow::Result<()> {
     // ------------------------------------------------------------------
     println!("── Section 1: Load a single YAML file ─────────────────────\n");
 
-    let researcher_path = Path::new("examples/yaml_agent/agents/researcher.yaml");
-    let researcher = loader.load_file(researcher_path).await?;
+    // The hosted playground runs a single file, so the two agent definitions are written to
+    // a temporary directory first; a project keeps them as files beside its code.
+    let agents_home = tempfile::tempdir()?;
+    std::fs::write(agents_home.path().join("researcher.yaml"), RESEARCHER_YAML)?;
+    std::fs::write(agents_home.path().join("assistant.yaml"), ASSISTANT_YAML)?;
+
+    let researcher_path = agents_home.path().join("researcher.yaml");
+    let researcher = loader.load_file(&researcher_path).await?;
 
     println!("  Loaded agent: {}", researcher.name());
     println!("  Description:  {}", researcher.description());
@@ -142,7 +174,7 @@ async fn main() -> anyhow::Result<()> {
     // load_directory() reads all .yaml/.yml files, resolves sub-agent
     // references (assistant.yaml references researcher), and returns
     // all agents in dependency order.
-    let agents_dir = Path::new("examples/yaml_agent/agents");
+    let agents_dir = agents_home.path();
     let agents = loader.load_directory(agents_dir).await?;
 
     println!("  Loaded {} agents from directory:\n", agents.len());

@@ -30,7 +30,7 @@ use std::sync::Arc;
 
 use adk_core::model::Llm;
 use adk_eval::evaluator::{EvaluationConfig, Evaluator};
-use adk_eval::optimizer::{OptimizerConfig, PromptOptimizer};
+use adk_eval::optimizer::{InstructionCandidates, OptimizerConfig, PromptOptimizer};
 use adk_eval::schema::ContentData;
 use adk_eval::schema::{EvalCase, EvalSet, Turn};
 use adk_model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
@@ -131,6 +131,37 @@ fn load_eval_set(dir: &str) -> anyhow::Result<EvalSet> {
 // Main
 // ---------------------------------------------------------------------------
 
+/// The files of `eval_set/`, by name.
+const EVAL_SET_FILES: [(&str, &str); 3] = [
+    (
+        "test_case_1.json",
+        r#"{
+  "input": "What is the difference between a Vec and a slice in Rust?",
+  "expected": "The response should clearly explain that Vec is an owned, heap-allocated, growable collection while a slice is a borrowed view into a contiguous sequence. It should mention that Vec<T> owns its data and can be resized, whereas &[T] is a reference that cannot grow or shrink.",
+  "tags": ["rust", "data-structures", "beginner"]
+}
+"#,
+    ),
+    (
+        "test_case_2.json",
+        r#"{
+  "input": "How do I handle errors in Rust without using unwrap?",
+  "expected": "The response should describe the Result type and the ? operator for propagating errors. It should mention pattern matching with match or if-let, and ideally reference the anyhow or thiserror crates for ergonomic error handling in applications and libraries respectively.",
+  "tags": ["rust", "error-handling", "intermediate"]
+}
+"#,
+    ),
+    (
+        "test_case_3.json",
+        r#"{
+  "input": "Explain the borrow checker and why Rust needs it.",
+  "expected": "The response should explain that the borrow checker enforces ownership rules at compile time to guarantee memory safety without a garbage collector. It should cover the rules: one mutable reference OR any number of immutable references, and that references must always be valid (no dangling pointers).",
+  "tags": ["rust", "ownership", "core-concepts"]
+}
+"#,
+    ),
+];
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     // --- Environment Setup ---
@@ -165,19 +196,30 @@ async fn main() -> anyhow::Result<()> {
     let agent_model: Arc<dyn Llm> = Arc::new(OpenAIResponsesClient::new(
         OpenAIResponsesConfig::new(&api_key, "gpt-5.6-luna"),
     )?);
-    let agent: Arc<dyn adk_core::Agent> = Arc::new(
-        adk_agent::LlmAgentBuilder::new("rust-tutor")
-            .model(agent_model)
-            .instruction(initial_instructions)
-            .description(initial_instructions)
-            .build()?,
-    );
+    // The optimizer proposes new instructions, so it needs a way to build the agent from
+    // one: an `Arc<dyn Agent>` carries neither its instruction nor a way to rebuild it.
+    let candidates = InstructionCandidates::new(initial_instructions, move |instruction| {
+        let agent: Arc<dyn adk_core::Agent> = Arc::new(
+            adk_agent::LlmAgentBuilder::new("rust-tutor")
+                .model(agent_model.clone())
+                .instruction(instruction)
+                .description(instruction)
+                .build()?,
+        );
+        Ok(agent)
+    });
 
     // -----------------------------------------------------------------------
     // 2. Load eval set from eval_set/ directory
     // -----------------------------------------------------------------------
 
-    let eval_set_dir = format!("{}/eval_set", env!("CARGO_MANIFEST_DIR"));
+    // The hosted playground runs a single file, so the evaluation set is written to a
+    // temporary directory first; a project keeps it as JSON files in `eval_set/`.
+    let eval_set_home = tempfile::tempdir()?;
+    for (name, content) in EVAL_SET_FILES {
+        std::fs::write(eval_set_home.path().join(name), content)?;
+    }
+    let eval_set_dir = eval_set_home.path().to_string_lossy().into_owned();
     let eval_set = load_eval_set(&eval_set_dir)?;
     println!(
         "📋 Loaded {} test case(s) from eval_set/:\n",
@@ -240,7 +282,7 @@ async fn main() -> anyhow::Result<()> {
     println!("═══════════════════════════════════════════");
 
     let result = optimizer
-        .optimize(agent, &eval_set)
+        .optimize_candidates(&candidates, &eval_set)
         .await
         .map_err(|e| anyhow::anyhow!("Optimization failed: {e}"))?;
 

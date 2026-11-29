@@ -119,6 +119,47 @@ async fn run_conversation(
 // Main
 // ---------------------------------------------------------------------------
 
+/// `personas/curious_beginner.json`.
+const CURIOUS_BEGINNER: &str = r#"{
+  "name": "curious-beginner",
+  "description": "A newcomer to programming who asks lots of follow-up questions",
+  "traits": {
+    "communicationStyle": "friendly and inquisitive",
+    "verbosity": "verbose",
+    "expertiseLevel": "novice"
+  },
+  "goals": [
+    "Understand the basics step by step",
+    "Learn why things work, not just how",
+    "Ask follow-up questions to deepen understanding"
+  ],
+  "constraints": [
+    "Avoid using advanced jargon",
+    "Always ask at least one follow-up question per turn"
+  ]
+}
+"#;
+
+/// `personas/impatient_developer.json`.
+const IMPATIENT_DEVELOPER: &str = r#"{
+  "name": "impatient-developer",
+  "description": "A senior developer who wants quick, code-focused answers",
+  "traits": {
+    "communicationStyle": "direct and terse",
+    "verbosity": "terse",
+    "expertiseLevel": "expert"
+  },
+  "goals": [
+    "Get a working code example quickly",
+    "Understand performance implications"
+  ],
+  "constraints": [
+    "Never ask for basic explanations",
+    "Prefer code over prose"
+  ]
+}
+"#;
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     // --- Environment Setup ---
@@ -143,7 +184,18 @@ async fn main() -> anyhow::Result<()> {
     // Resolve the personas directory relative to the example crate root.
     // When run via `cargo run --manifest-path`, the CWD is the workspace root,
     // so we use the CARGO_MANIFEST_DIR or fall back to a relative path.
-    let personas_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("personas");
+    // The hosted playground runs a single file, so the persona profiles are written to a
+    // temporary directory first; a project keeps them as JSON files in `personas/`.
+    let personas_home = tempfile::tempdir()?;
+    std::fs::write(
+        personas_home.path().join("curious_beginner.json"),
+        CURIOUS_BEGINNER,
+    )?;
+    std::fs::write(
+        personas_home.path().join("impatient_developer.json"),
+        IMPATIENT_DEVELOPER,
+    )?;
+    let personas_dir = personas_home.path().to_path_buf();
     let registry = PersonaRegistry::load_directory(&personas_dir).map_err(|e| {
         anyhow::anyhow!(
             "Failed to load personas from {}: {e}",

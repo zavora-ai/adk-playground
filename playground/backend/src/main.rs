@@ -994,35 +994,39 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-adk-rust = { version = "1.0.0", default-features = false, features = ["full", "openai", "anthropic", "deepseek", "bedrock", "azure-ai", "openrouter", "postgres-session", "mongodb-session", "neo4j-session"] }
-adk-tool = { version = "1.0.0", features = ["mcp"] }
-adk-audio = { version = "1.0.0", default-features = false, features = ["tts"] }
-adk-realtime = { version = "1.0.0", default-features = false, features = ["openai", "gemini"] }
-adk-skill = "1.0.0"
-adk-plugin = "1.0.0"
-adk-code = "1.0.0"
-adk-sandbox = "1.0.0"
-adk-rag = "1.0.0"
-adk-core = "1.0.0"
-adk-model = { version = "1.0.0", features = ["openai-conversations", "gemini-interactions"] }
-adk-agent = { version = "1.0.0", features = ["guardrails", "ambient"] }
-adk-session = { version = "1.0.0", features = ["encrypted-session"] }
-adk-graph = { version = "1.0.0", features = ["functional"] }
-adk-anthropic = { version = "1.0.0", features = ["managed-agents"] }
-adk-artifact = "1.0.0"
-adk-cli = "1.0.0"
-adk-guardrail = "1.0.0"
-adk-memory = "1.0.0"
-adk-auth = { version = "1.0.0", features = ["sso"] }
-adk-payments = { version = "1.0.0", features = ["acp"] }
-adk-action = "1.0.0"
-adk-telemetry = "1.0.0"
-adk-gemini = { version = "1.0.0", features = ["interactions"] }
-adk-runner = "1.0.0"
-adk-server = { version = "1.0.0", features = ["yaml-agent", "agent-registry", "a2a-interceptors", "background"] }
-adk-eval = { version = "1.0.0", features = ["personas", "statistics", "embedding", "ci-helpers"] }
-adk-enterprise = "1.0.0"
-adk-managed = "1.0.0"
+adk-rust = { version = "3.0.0", default-features = false, features = ["full", "openai", "anthropic", "deepseek", "bedrock", "azure-ai", "openrouter", "postgres-session", "mongodb-session", "neo4j-session"] }
+adk-tool = { version = "3.0.0", features = ["mcp"] }
+adk-audio = { version = "3.0.0", default-features = false, features = ["tts"] }
+adk-realtime = { version = "3.0.0", default-features = false, features = ["openai", "gemini", "integration"] }
+adk-skill = "3.0.0"
+adk-plugin = "3.0.0"
+adk-code = "3.0.0"
+adk-sandbox = "3.0.0"
+adk-rag = "3.0.0"
+adk-core = "3.0.0"
+adk-model = { version = "3.0.0", features = ["openai-conversations", "gemini-interactions"] }
+adk-agent = { version = "3.0.0", features = ["guardrails", "ambient", "enhanced-plugins"] }
+adk-session = { version = "3.0.0", features = ["encrypted-session"] }
+adk-graph = { version = "3.0.0", features = ["functional"] }
+adk-anthropic = { version = "3.0.0", features = ["managed-agents"] }
+adk-artifact = "3.0.0"
+adk-cli = "3.0.0"
+adk-guardrail = "3.0.0"
+adk-memory = "3.0.0"
+adk-auth = { version = "3.0.0", features = ["sso"] }
+adk-payments = { version = "3.0.0", features = ["acp"] }
+adk-action = "3.0.0"
+adk-telemetry = "3.0.0"
+adk-gemini = { version = "3.0.0", features = ["interactions"] }
+adk-runner = "3.0.0"
+adk-server = { version = "3.0.0", features = ["yaml-agent", "agent-registry", "a2a-interceptors", "background"] }
+adk-eval = { version = "3.0.0", features = ["personas", "statistics", "embedding", "ci-helpers"] }
+adk-enterprise = "3.0.0"
+adk-managed = "3.0.0"
+adk-awp = "3.0.0"
+adk-acp = { version = "3.0.0", features = ["server"] }
+adk-retry-reflect = "3.0.0"
+awp-types = "3.0.0"
 chrono = { version = "0.4", features = ["serde"] }
 rustls = { version = "0.23", features = ["ring"] }
 tokio = { version = "1", features = ["full"] }
@@ -1047,6 +1051,8 @@ tokio-util = { version = "0.7", features = ["rt"] }
 blake3 = "1"
 axum = "0.8"
 reqwest = { version = "0.12", features = ["json"] }
+uuid = { version = "1", features = ["v4"] }
+arc-swap = "1"
 "#;
 
 fn hash_source(code: &str) -> u64 {

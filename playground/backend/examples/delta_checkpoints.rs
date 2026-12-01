@@ -14,7 +14,7 @@
 //!
 //! ## Prerequisites
 //!
-//! - `GOOGLE_API_KEY` environment variable set (for the Gemini LLM provider)
+//! - `OPENAI_API_KEY` environment variable set (for the OpenAI LLM provider)
 //!
 //! ## Run
 //!
@@ -50,7 +50,7 @@ fn require_env(name: &str) -> anyhow::Result<String> {
 fn classify_llm_error(err: &anyhow::Error) -> &'static str {
     let msg = err.to_string().to_lowercase();
     if msg.contains("401") || msg.contains("unauthorized") || msg.contains("invalid api key") {
-        "Authentication failed. Check that GOOGLE_API_KEY is valid and not expired."
+        "Authentication failed. Check that OPENAI_API_KEY is valid and not expired."
     } else if msg.contains("429") || msg.contains("rate limit") || msg.contains("quota") {
         "Rate limited. Wait a moment and try again, or check your API quota."
     } else if msg.contains("token") || msg.contains("context length") {
@@ -161,7 +161,10 @@ impl StateDiff {
     }
 
     /// Apply this diff to a base state to reconstruct the resulting state.
-    pub fn apply(&self, base: &BTreeMap<String, serde_json::Value>) -> BTreeMap<String, serde_json::Value> {
+    pub fn apply(
+        &self,
+        base: &BTreeMap<String, serde_json::Value>,
+    ) -> BTreeMap<String, serde_json::Value> {
         let mut result = base.clone();
 
         // Remove deleted keys
@@ -463,10 +466,7 @@ fn build_graph_steps() -> Vec<GraphStep> {
         GraphStep {
             description: "Peer review and quality scoring",
             apply: |state| {
-                state.insert(
-                    "quality_score".to_string(),
-                    serde_json::json!(0.92),
-                );
+                state.insert("quality_score".to_string(), serde_json::json!(0.92));
                 state.insert(
                     "review_notes".to_string(),
                     serde_json::json!([
@@ -476,27 +476,18 @@ fn build_graph_steps() -> Vec<GraphStep> {
                     ]),
                 );
                 // Update analysis status
-                state.insert(
-                    "analysis_status".to_string(),
-                    serde_json::json!("reviewed"),
-                );
+                state.insert("analysis_status".to_string(), serde_json::json!("reviewed"));
             },
         },
         GraphStep {
             description: "Finalize report with metadata",
             apply: |state| {
-                state.insert(
-                    "report_status".to_string(),
-                    serde_json::json!("finalized"),
-                );
+                state.insert("report_status".to_string(), serde_json::json!("finalized"));
                 state.insert(
                     "completed_at".to_string(),
                     serde_json::json!("2025-01-15T10:05:30Z"),
                 );
-                state.insert(
-                    "total_tokens_used".to_string(),
-                    serde_json::json!(4521),
-                );
+                state.insert("total_tokens_used".to_string(), serde_json::json!(4521));
                 // Remove intermediate data no longer needed
                 state.remove("source_count");
             },
@@ -504,18 +495,12 @@ fn build_graph_steps() -> Vec<GraphStep> {
         GraphStep {
             description: "Archive and compress results",
             apply: |state| {
-                state.insert(
-                    "archived".to_string(),
-                    serde_json::json!(true),
-                );
+                state.insert("archived".to_string(), serde_json::json!(true));
                 state.insert(
                     "archive_id".to_string(),
                     serde_json::json!("arch-2025-01-15-001"),
                 );
-                state.insert(
-                    "compression_ratio".to_string(),
-                    serde_json::json!(0.34),
-                );
+                state.insert("compression_ratio".to_string(), serde_json::json!(0.34));
             },
         },
     ]
@@ -533,13 +518,14 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     print_banner();
 
-    let api_key = require_env("GOOGLE_API_KEY")?;
-    print_success(&format!("GOOGLE_API_KEY loaded ({} chars)", api_key.len()));
-    print_progress("Using model: gemini-2.5-flash\n");
+    let api_key = require_env("OPENAI_API_KEY")?;
+    print_success(&format!("OPENAI_API_KEY loaded ({} chars)", api_key.len()));
+    print_progress("Using model: gpt-5.6-luna\n");
 
     // ===================================================================
     // Step 1: Configure Delta Checkpointer
@@ -610,16 +596,10 @@ async fn main() -> anyhow::Result<()> {
         if let Some(diff) = &entry.diff {
             if !diff.added_or_modified.is_empty() {
                 let keys: Vec<&String> = diff.added_or_modified.keys().collect();
-                print_progress(&format!(
-                    "       Added/Modified: {:?}",
-                    keys
-                ));
+                print_progress(&format!("       Added/Modified: {:?}", keys));
             }
             if !diff.removed.is_empty() {
-                print_progress(&format!(
-                    "       Removed: {:?}",
-                    diff.removed
-                ));
+                print_progress(&format!("       Removed: {:?}", diff.removed));
             }
         }
     }
@@ -637,7 +617,10 @@ async fn main() -> anyhow::Result<()> {
 
     print_step(3, "Delta vs Full Checkpoint Comparison");
 
-    println!("  {:>5} | {:>12} | {:>10} | Details", "Step", "Type", "Size");
+    println!(
+        "  {:>5} | {:>12} | {:>10} | Details",
+        "Step", "Type", "Size"
+    );
     println!("  {}", "-".repeat(50));
 
     for (step_num, graph_step) in steps.iter().enumerate() {
@@ -716,14 +699,8 @@ async fn main() -> anyhow::Result<()> {
         "Detailed reconstruction for step {demo_step} (delta checkpoint):"
     ));
     let entry = checkpointer.inner().get(demo_step).unwrap();
-    print_progress(&format!(
-        "  Checkpoint type: {}",
-        entry.checkpoint_type
-    ));
-    print_progress(&format!(
-        "  Stored size: {} bytes",
-        entry.size_bytes
-    ));
+    print_progress(&format!("  Checkpoint type: {}", entry.checkpoint_type));
+    print_progress(&format!("  Stored size: {} bytes", entry.size_bytes));
 
     let reconstructed = checkpointer.reconstruct_state(demo_step)?;
     print_progress(&format!(
@@ -731,10 +708,7 @@ async fn main() -> anyhow::Result<()> {
         reconstructed.len()
     ));
     let full_size = serde_json::to_vec(&reconstructed).unwrap_or_default().len();
-    print_progress(&format!(
-        "  Full state size would be: {} bytes",
-        full_size
-    ));
+    print_progress(&format!("  Full state size would be: {} bytes", full_size));
     print_success(&format!(
         "  Storage savings: {:.1}% (delta: {} B vs full: {} B)",
         (1.0 - entry.size_bytes as f64 / full_size as f64) * 100.0,
@@ -778,9 +752,7 @@ async fn main() -> anyhow::Result<()> {
     println!();
     println!("  Per-step breakdown:");
     for (step_num, step_state) in step_states.iter().enumerate() {
-        let full_size = serde_json::to_vec(step_state)
-            .unwrap_or_default()
-            .len();
+        let full_size = serde_json::to_vec(step_state).unwrap_or_default().len();
         let actual_size = checkpointer
             .inner()
             .get(step_num)
@@ -823,10 +795,7 @@ async fn main() -> anyhow::Result<()> {
             total_actual, hypothetical_full_only
         ),
         &format!("Storage savings: {savings_pct:.1}%"),
-        &format!(
-            "All {} state reconstructions verified ✓",
-            steps.len()
-        ),
+        &format!("All {} state reconstructions verified ✓", steps.len()),
         "",
         "Key concepts:",
         "  • DeltaCheckpointer wraps any inner Checkpointer",
@@ -1071,10 +1040,7 @@ mod tests {
         // Verify reconstruction at each step
         for (i, expected) in expected_states.iter().enumerate() {
             let reconstructed = checkpointer.reconstruct_state(i).unwrap();
-            assert_eq!(
-                &reconstructed, expected,
-                "State mismatch at step {i}"
-            );
+            assert_eq!(&reconstructed, expected, "State mismatch at step {i}");
         }
     }
 

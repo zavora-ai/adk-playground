@@ -27,8 +27,8 @@ async fn main() -> anyhow::Result<()> {
     println!("═══════════════════════════════════════════════════");
     println!();
 
-    let api_key = std::env::var("OPENAI_API_KEY")
-        .expect("OPENAI_API_KEY must be set — see .env.example");
+    let api_key =
+        std::env::var("OPENAI_API_KEY").expect("OPENAI_API_KEY must be set — see .env.example");
 
     let poll_interval = std::env::var("POLL_INTERVAL_SECS")
         .ok()
@@ -48,15 +48,16 @@ async fn main() -> anyhow::Result<()> {
         }),
     );
 
-    let request = LlmRequest {
-        model: "gpt-4.1-nano".to_string(),
-        contents: vec![Content::new("user").with_text(
-            "Write a short paragraph about the benefits of asynchronous programming.",
-        )],
-        config: Some(gen_config),
-        tools: Default::default(),
-        previous_response_id: None,
-    };
+    let request =
+        LlmRequest {
+            model: "gpt-4.1-nano".to_string(),
+            contents: vec![Content::new("user").with_text(
+                "Write a short paragraph about the benefits of asynchronous programming.",
+            )],
+            config: Some(gen_config),
+            tools: Default::default(),
+            previous_response_id: None,
+        };
 
     // Submit the background request
     println!("📤 Submitting background request...");
@@ -132,14 +133,17 @@ async fn main() -> anyhow::Result<()> {
                 break;
             }
             "failed" => {
-                let error_code =
-                    poll_result.error_code.as_deref().unwrap_or("unknown");
-                let error_message =
-                    poll_result.error_message.as_deref().unwrap_or("No error message");
+                let error_code = poll_result.error_code.as_deref().unwrap_or("unknown");
+                let error_message = poll_result
+                    .error_message
+                    .as_deref()
+                    .unwrap_or("No error message");
                 println!("❌ Response failed!");
                 println!("   Error code: {error_code}");
                 println!("   Error message: {error_message}");
-                return Err(anyhow::anyhow!("Background response failed: {error_message}"));
+                return Err(anyhow::anyhow!(
+                    "Background response failed: {error_message}"
+                ));
             }
             "cancelled" => {
                 println!("⚠️  Response was cancelled.");

@@ -4,9 +4,9 @@ use adk_payments::domain::{
     Money, ProtocolDescriptor, ProtocolExtensions, TransactionId, TransactionRecord,
 };
 use adk_payments::guardrail::{
-    redact_payment_text, redact_payment_value, AmountThresholdGuardrail,
-    MerchantAllowlistGuardrail, PaymentOperation, PaymentPolicyContext, PaymentPolicyGuardrail,
-    PaymentPolicySet, SensitivePaymentDataGuardrail,
+    AmountThresholdGuardrail, MerchantAllowlistGuardrail, PaymentOperation, PaymentPolicyContext,
+    PaymentPolicyGuardrail, PaymentPolicySet, SensitivePaymentDataGuardrail, redact_payment_text,
+    redact_payment_value,
 };
 use chrono::{TimeZone, Utc};
 
@@ -224,7 +224,7 @@ async fn main() -> anyhow::Result<()> {
 
     let sensitive_texts = [
         "Card: 4111111111111111, CVC: 123, Exp: 12/28",
-        "Payment token: sk_live_abc123def456 for billing address: 123 Main St, Springfield IL 62701",
+        "Payment token: example-payment-token for billing address: 123 Main St, Springfield IL 62701",
         "Transaction authorized with card 5500000000000004",
     ];
 

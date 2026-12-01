@@ -7,7 +7,7 @@
 //
 // Requires: GOOGLE_API_KEY
 
-use adk_audio::{encode, AudioFormat, CloudTtsConfig, GeminiTts, TtsProvider, TtsRequest};
+use adk_audio::{AudioFormat, CloudTtsConfig, GeminiTts, TtsProvider, TtsRequest, encode};
 use adk_core::{SessionId, UserId};
 use adk_rust::futures::StreamExt;
 use adk_rust::prelude::*;
@@ -21,7 +21,7 @@ async fn main() -> anyhow::Result<()> {
     let api_key = std::env::var("GOOGLE_API_KEY")?;
 
     // ── Step 1: Compose a poem with Gemini ──
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.5-flash-lite")?);
 
     let agent = Arc::new(
         LlmAgentBuilder::new("poet")
@@ -47,22 +47,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions)
+        .build()?;
 
     println!("🎭 Composing a poem...\n");
 

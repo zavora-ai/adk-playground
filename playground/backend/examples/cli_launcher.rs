@@ -9,6 +9,7 @@ use adk_cli::Launcher;
 use adk_core::StreamingMode;
 use adk_core::{SessionId, UserId};
 use adk_rust::futures::StreamExt;
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use adk_rust::session::{CreateRequest, SessionService};
 use std::collections::HashMap;
@@ -20,8 +21,11 @@ async fn main() -> anyhow::Result<()> {
 
     println!("=== CLI Launcher — Agent Deployment ===\n");
 
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     // ── 1. Build the agent ──
     let agent = Arc::new(
@@ -76,22 +80,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "devops-assistant".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("devops-assistant")
+        .agent(agent)
+        .session_service(sessions)
+        .build()?;
 
     let query = "What's the simplest way to containerize a Rust web service with Docker? Give me a minimal Dockerfile.";
     println!("**User:** {}\n", query);

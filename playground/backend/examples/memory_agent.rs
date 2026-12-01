@@ -6,6 +6,7 @@
 use adk_core::{Content, SessionId, UserId};
 use adk_memory::{InMemoryMemoryService, MemoryEntry, MemoryService, SearchRequest};
 use adk_rust::futures::StreamExt;
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use adk_rust::session::{CreateRequest, SessionService};
 use adk_tool::tool;
@@ -32,7 +33,8 @@ async fn recall_memory(args: RecallArgs) -> adk_tool::Result<serde_json::Value> 
             user_id: "user".into(),
             app_name: "playground".into(),
             limit: Some(5),
-            min_score: None, project_id: None,
+            min_score: None,
+            project_id: None,
         })
         .await
     {
@@ -68,36 +70,35 @@ async fn main() -> anyhow::Result<()> {
 
     // Pre-populate with "past session" memories
     memory_svc.add_session("playground", "user", "old-session-1", vec![
-        MemoryEntry {
-            content: Content::new("user").with_text("I'm building a web scraper in Rust using reqwest and tokio"),
-            author: "user".into(),
-            timestamp: chrono::Utc::now(),
-        },
-        MemoryEntry {
-            content: Content::new("assistant").with_text("Great choice! reqwest with tokio gives you async HTTP. Consider using select! for concurrent requests."),
-            author: "assistant".into(),
-            timestamp: chrono::Utc::now(),
-        },
+        MemoryEntry::new(
+            Content::new("user").with_text("I'm building a web scraper in Rust using reqwest and tokio"),
+            "user",
+        ),
+        MemoryEntry::new(
+            Content::new("assistant").with_text("Great choice! reqwest with tokio gives you async HTTP. Consider using select! for concurrent requests."),
+            "assistant",
+        ),
     ]).await?;
 
     memory_svc.add_session("playground", "user", "old-session-2", vec![
-        MemoryEntry {
-            content: Content::new("user").with_text("My favorite language is Rust and I prefer async/await over threads"),
-            author: "user".into(),
-            timestamp: chrono::Utc::now(),
-        },
-        MemoryEntry {
-            content: Content::new("assistant").with_text("Noted! async/await with tokio is indeed more ergonomic for I/O-bound work."),
-            author: "assistant".into(),
-            timestamp: chrono::Utc::now(),
-        },
+        MemoryEntry::new(
+            Content::new("user").with_text("My favorite language is Rust and I prefer async/await over threads"),
+            "user",
+        ),
+        MemoryEntry::new(
+            Content::new("assistant").with_text("Noted! async/await with tokio is indeed more ergonomic for I/O-bound work."),
+            "assistant",
+        ),
     ]).await?;
     println!("✓ Pre-loaded 2 past sessions into memory\n");
 
     let _ = MEMORY_SVC.set(memory_svc.clone());
 
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     let agent = Arc::new(
         LlmAgentBuilder::new("memory_agent")
@@ -123,22 +124,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions)
+        .build()?;
 
     let query = "I need help with error handling in my project. What approach would suit me best?";
     println!("**User:** {}\n", query);

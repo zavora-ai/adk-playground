@@ -1,5 +1,6 @@
 use adk_rust::graph::{AgentNode, ExecutionConfig};
-use adk_rust::graph::{NodeOutput, StateGraph, END, START};
+use adk_rust::graph::{END, NodeOutput, START, StateGraph};
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use serde_json::json;
 use std::collections::HashMap;
@@ -14,8 +15,11 @@ use std::sync::Arc;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     println!("=== Graph Pipeline: Multi-Agent Data Flow ===\n");
 
@@ -62,7 +66,11 @@ async fn main() -> anyhow::Result<()> {
             let mut analysis = String::new();
             for event in events {
                 if let Some(c) = event.content() {
-                    for p in &c.parts { if let Some(t) = p.text() { analysis.push_str(t); } }
+                    for p in &c.parts {
+                        if let Some(t) = p.text() {
+                            analysis.push_str(t);
+                        }
+                    }
                 }
             }
             println!("🔍 Analyst: {} chars", analysis.len());
@@ -74,7 +82,8 @@ async fn main() -> anyhow::Result<()> {
         .with_input_mapper(|state| {
             let analysis = state.get("analysis").and_then(|v| v.as_str()).unwrap_or("");
             Content::new("user").with_text(format!(
-                "Write a newsletter summary from this analysis:\n\n{}", analysis
+                "Write a newsletter summary from this analysis:\n\n{}",
+                analysis
             ))
         })
         .with_output_mapper(|events| {
@@ -82,7 +91,11 @@ async fn main() -> anyhow::Result<()> {
             let mut draft = String::new();
             for event in events {
                 if let Some(c) = event.content() {
-                    for p in &c.parts { if let Some(t) = p.text() { draft.push_str(t); } }
+                    for p in &c.parts {
+                        if let Some(t) = p.text() {
+                            draft.push_str(t);
+                        }
+                    }
                 }
             }
             println!("✍️  Writer: {} chars", draft.len());
@@ -100,7 +113,11 @@ async fn main() -> anyhow::Result<()> {
             let mut final_text = String::new();
             for event in events {
                 if let Some(c) = event.content() {
-                    for p in &c.parts { if let Some(t) = p.text() { final_text.push_str(t); } }
+                    for p in &c.parts {
+                        if let Some(t) = p.text() {
+                            final_text.push_str(t);
+                        }
+                    }
                 }
             }
             updates.insert("final_output".to_string(), json!(final_text));
@@ -108,7 +125,11 @@ async fn main() -> anyhow::Result<()> {
         });
 
     let graph = StateGraph::with_channels(&[
-        "raw_text", "word_count", "analysis", "draft", "final_output",
+        "raw_text",
+        "word_count",
+        "analysis",
+        "draft",
+        "final_output",
     ])
     // Deterministic prep: count words
     .add_node_fn("prep", |ctx| async move {
@@ -130,19 +151,35 @@ async fn main() -> anyhow::Result<()> {
     .compile()?;
 
     let mut input = HashMap::new();
-    input.insert("raw_text".to_string(), json!(
-        "Rust 1.80 introduces lazy type aliases, stabilizes the `impl Trait` in \
+    input.insert(
+        "raw_text".to_string(),
+        json!(
+            "Rust 1.80 introduces lazy type aliases, stabilizes the `impl Trait` in \
          associated types, and brings pattern types to nightly. The community is \
          excited about the performance improvements in the compiler, with build \
          times dropping 15% on average. The async ecosystem continues to mature \
          with Tokio 2.0 on the horizon."
-    ));
+        ),
+    );
 
-    let result = graph.invoke(input, ExecutionConfig::new("pipeline-1")).await?;
+    let result = graph
+        .invoke(input, ExecutionConfig::new("pipeline-1"))
+        .await?;
 
     println!("\n=== Final Output ===\n");
-    println!("{}", result.get("final_output").and_then(|v| v.as_str()).unwrap_or(""));
-    println!("\n📊 Pipeline: {} words → analyst → writer → editor",
-        result.get("word_count").and_then(|v| v.as_u64()).unwrap_or(0));
+    println!(
+        "{}",
+        result
+            .get("final_output")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+    );
+    println!(
+        "\n📊 Pipeline: {} words → analyst → writer → editor",
+        result
+            .get("word_count")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0)
+    );
     Ok(())
 }

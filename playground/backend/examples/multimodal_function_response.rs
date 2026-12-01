@@ -57,7 +57,7 @@ fn model_name() -> String {
 fn tiny_red_png() -> Vec<u8> {
     let mut png = Vec::new();
     png.extend_from_slice(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
-    let ihdr: [u8; 13] = [0,0,0,1, 0,0,0,1, 8, 2, 0, 0, 0];
+    let ihdr: [u8; 13] = [0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0];
     let ihdr_crc = crc32(b"IHDR", &ihdr);
     png.extend_from_slice(&13u32.to_be_bytes());
     png.extend_from_slice(b"IHDR");
@@ -86,14 +86,23 @@ fn crc32(chunk_type: &[u8], data: &[u8]) -> u32 {
     let mut crc: u32 = 0xFFFF_FFFF;
     for &b in chunk_type.iter().chain(data.iter()) {
         crc ^= b as u32;
-        for _ in 0..8 { crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 }; }
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
     }
     crc ^ 0xFFFF_FFFF
 }
 
 fn adler32(data: &[u8]) -> u32 {
     let (mut a, mut b): (u32, u32) = (1, 0);
-    for &byte in data { a = (a + byte as u32) % 65521; b = (b + a) % 65521; }
+    for &byte in data {
+        a = (a + byte as u32) % 65521;
+        b = (b + a) % 65521;
+    }
     (b << 16) | a
 }
 
@@ -112,7 +121,10 @@ async fn generate_chart(
 ) -> Result<serde_json::Value> {
     let title = args["title"].as_str().unwrap_or("Untitled Chart");
     let png_bytes = tiny_red_png();
-    println!("  📊 [generate_chart] created '{title}' ({} bytes PNG)", png_bytes.len());
+    println!(
+        "  📊 [generate_chart] created '{title}' ({} bytes PNG)",
+        png_bytes.len()
+    );
 
     // Return JSON with inline_data — the framework picks this up automatically
     Ok(json!({
@@ -185,7 +197,9 @@ async fn run_scenario(
     prompt: &str,
 ) -> anyhow::Result<()> {
     let model = Arc::new(GeminiModel::new(api_key(), &model_name())?);
-    let mut builder = LlmAgentBuilder::new(name).instruction(instruction).model(model);
+    let mut builder = LlmAgentBuilder::new(name)
+        .instruction(instruction)
+        .model(model);
     for tool in tools {
         builder = builder.tool(tool);
     }
@@ -208,7 +222,9 @@ async fn run_scenario(
                     Part::FunctionCall { name, args, .. } => {
                         println!("  → FunctionCall: {name}({args})");
                     }
-                    Part::FunctionResponse { function_response, .. } => {
+                    Part::FunctionResponse {
+                        function_response, ..
+                    } => {
                         let n_inline = function_response.inline_data.len();
                         let n_file = function_response.file_data.len();
                         println!(
@@ -241,7 +257,9 @@ async fn scenario_chart() -> anyhow::Result<()> {
     separator("Scenario 1: Chart tool → PNG + JSON");
 
     #[derive(schemars::JsonSchema, serde::Serialize)]
-    struct GenerateChartArgs { title: String }
+    struct GenerateChartArgs {
+        title: String,
+    }
 
     run_scenario(
         "chart",
@@ -258,7 +276,9 @@ async fn scenario_document() -> anyhow::Result<()> {
     separator("Scenario 2: Document tool → file URI + JSON");
 
     #[derive(schemars::JsonSchema, serde::Serialize)]
-    struct FetchDocumentArgs { document_id: String }
+    struct FetchDocumentArgs {
+        document_id: String,
+    }
 
     run_scenario(
         "document",

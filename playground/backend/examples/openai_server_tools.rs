@@ -136,7 +136,9 @@ fn skip_known_openai_incompatibility(
 }
 
 fn optional_env(name: &str) -> Option<String> {
-    std::env::var(name).ok().filter(|value| !value.trim().is_empty())
+    std::env::var(name)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
 }
 
 fn csv_env(name: &str) -> Vec<String> {
@@ -154,12 +156,22 @@ fn csv_env(name: &str) -> Vec<String> {
 }
 
 fn server_item_type(value: &Value) -> String {
-    value.get("type").and_then(Value::as_str).unwrap_or("unknown").to_string()
+    value
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown")
+        .to_string()
 }
 
 fn saw_type(summary: &StreamSummary, needle: &str) -> bool {
-    summary.server_tool_calls.iter().any(|kind| kind.contains(needle))
-        || summary.server_tool_responses.iter().any(|kind| kind.contains(needle))
+    summary
+        .server_tool_calls
+        .iter()
+        .any(|kind| kind.contains(needle))
+        || summary
+            .server_tool_responses
+            .iter()
+            .any(|kind| kind.contains(needle))
 }
 
 fn skipped(message: impl Into<String>) -> anyhow::Result<ScenarioOutcome> {
@@ -225,7 +237,9 @@ async fn run_agent_turn(
         model_name.to_string(),
     ))?);
 
-    let mut builder = LlmAgentBuilder::new(agent_name).instruction(instruction).model(model);
+    let mut builder = LlmAgentBuilder::new(agent_name)
+        .instruction(instruction)
+        .model(model);
     for tool in tools {
         builder = builder.tool(tool);
     }
@@ -251,7 +265,9 @@ async fn run_agent_turn(
                         println!("  → ServerToolCall: {kind}");
                         summary.server_tool_calls.push(kind);
                     }
-                    Part::ServerToolResponse { server_tool_response } => {
+                    Part::ServerToolResponse {
+                        server_tool_response,
+                    } => {
                         let kind = server_item_type(server_tool_response);
                         println!(
                             "  ← ServerToolResponse: {kind} [{}B]",
@@ -263,7 +279,9 @@ async fn run_agent_turn(
                         println!("  → FunctionCall: {name}({args})");
                         summary.saw_function_call = true;
                     }
-                    Part::FunctionResponse { function_response, .. } => {
+                    Part::FunctionResponse {
+                        function_response, ..
+                    } => {
                         println!("  ← FunctionResponse: {}", function_response.response);
                         summary.saw_function_response = true;
                     }
@@ -323,7 +341,10 @@ async fn test_web_search_plus_function_tool() -> anyhow::Result<ScenarioOutcome>
         }
     };
 
-    assert!(saw_type(&summary, "web_search"), "expected a web_search call");
+    assert!(
+        saw_type(&summary, "web_search"),
+        "expected a web_search call"
+    );
     Ok(passed())
 }
 
@@ -371,7 +392,10 @@ async fn test_file_search_plus_function_tool() -> anyhow::Result<ScenarioOutcome
         }
     };
 
-    assert!(saw_type(&summary, "file_search"), "expected a file_search call");
+    assert!(
+        saw_type(&summary, "file_search"),
+        "expected a file_search call"
+    );
     Ok(passed())
 }
 
@@ -400,7 +424,10 @@ async fn test_code_interpreter_plus_function_tool() -> anyhow::Result<ScenarioOu
         }
     };
 
-    assert!(saw_type(&summary, "code_interpreter"), "expected a code_interpreter call");
+    assert!(
+        saw_type(&summary, "code_interpreter"),
+        "expected a code_interpreter call"
+    );
     Ok(passed())
 }
 
@@ -433,7 +460,10 @@ async fn test_image_generation_invocation() -> anyhow::Result<ScenarioOutcome> {
         }
     };
 
-    assert!(saw_type(&summary, "image_generation"), "expected an image_generation call");
+    assert!(
+        saw_type(&summary, "image_generation"),
+        "expected an image_generation call"
+    );
     Ok(passed())
 }
 
@@ -546,7 +576,10 @@ async fn test_local_shell_invocation() -> anyhow::Result<ScenarioOutcome> {
         }
     };
 
-    assert!(saw_type(&summary, "local_shell"), "expected a local_shell call");
+    assert!(
+        saw_type(&summary, "local_shell"),
+        "expected a local_shell call"
+    );
     Ok(passed())
 }
 
@@ -604,7 +637,10 @@ async fn test_apply_patch_invocation() -> anyhow::Result<ScenarioOutcome> {
         }
     };
 
-    assert!(saw_type(&summary, "apply_patch"), "expected an apply_patch call");
+    assert!(
+        saw_type(&summary, "apply_patch"),
+        "expected an apply_patch call"
+    );
     Ok(passed())
 }
 
@@ -633,8 +669,12 @@ async fn test_multi_turn_hosted_tool_then_function_tool() -> anyhow::Result<Scen
         model_name.clone(),
     ))?);
     let weather_tool: Arc<dyn Tool> = Arc::new(
-        FunctionTool::new("get_weather", "Get current weather for a city.", get_weather)
-            .with_parameters_schema::<WeatherArgs>(),
+        FunctionTool::new(
+            "get_weather",
+            "Get current weather for a city.",
+            get_weather,
+        )
+        .with_parameters_schema::<WeatherArgs>(),
     );
 
     let agent = Arc::new(
@@ -722,7 +762,9 @@ async fn test_multi_turn_hosted_tool_then_function_tool() -> anyhow::Result<Scen
                         println!("  → FunctionCall: {name}");
                         saw_function_call = true;
                     }
-                    Part::FunctionResponse { function_response, .. } => {
+                    Part::FunctionResponse {
+                        function_response, ..
+                    } => {
                         println!("  ← FunctionResponse: {}", function_response.response);
                         saw_function_response = true;
                     }
@@ -736,7 +778,10 @@ async fn test_multi_turn_hosted_tool_then_function_tool() -> anyhow::Result<Scen
 
     assert!(saw_web_search, "expected web search in turn one");
     assert!(saw_function_call, "expected get_weather call in turn two");
-    assert!(saw_function_response, "expected get_weather response in turn two");
+    assert!(
+        saw_function_response,
+        "expected get_weather response in turn two"
+    );
     Ok(passed())
 }
 
@@ -749,17 +794,31 @@ async fn main() -> anyhow::Result<()> {
     println!("Default model: {}\n", default_model_name());
 
     let scenarios: Vec<(&str, ScenarioFn)> = vec![
-        ("Web search + function tool", || Box::pin(test_web_search_plus_function_tool())),
-        ("File search + function tool", || Box::pin(test_file_search_plus_function_tool())),
+        ("Web search + function tool", || {
+            Box::pin(test_web_search_plus_function_tool())
+        }),
+        ("File search + function tool", || {
+            Box::pin(test_file_search_plus_function_tool())
+        }),
         ("Code interpreter + function tool", || {
             Box::pin(test_code_interpreter_plus_function_tool())
         }),
-        ("Image generation invocation", || Box::pin(test_image_generation_invocation())),
-        ("Computer use invocation", || Box::pin(test_computer_use_invocation())),
+        ("Image generation invocation", || {
+            Box::pin(test_image_generation_invocation())
+        }),
+        ("Computer use invocation", || {
+            Box::pin(test_computer_use_invocation())
+        }),
         ("MCP invocation", || Box::pin(test_mcp_invocation())),
-        ("Local shell invocation", || Box::pin(test_local_shell_invocation())),
-        ("Managed shell invocation", || Box::pin(test_managed_shell_invocation())),
-        ("Apply-patch invocation", || Box::pin(test_apply_patch_invocation())),
+        ("Local shell invocation", || {
+            Box::pin(test_local_shell_invocation())
+        }),
+        ("Managed shell invocation", || {
+            Box::pin(test_managed_shell_invocation())
+        }),
+        ("Apply-patch invocation", || {
+            Box::pin(test_apply_patch_invocation())
+        }),
         ("Multi-turn hosted tool then function tool", || {
             Box::pin(test_multi_turn_hosted_tool_then_function_tool())
         }),

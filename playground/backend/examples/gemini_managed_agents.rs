@@ -21,8 +21,8 @@ use std::time::{Duration, Instant};
 
 use adk_gemini::Gemini;
 use adk_gemini::interactions::{
-    Environment, EnvironmentConfig, EnvironmentSource, InteractionSseEvent,
-    NetworkConfig, NetworkRule, StepDelta,
+    Environment, EnvironmentConfig, EnvironmentSource, InteractionSseEvent, NetworkConfig,
+    NetworkRule, StepDelta,
 };
 use futures::StreamExt;
 use tracing_subscriber::EnvFilter;
@@ -111,10 +111,7 @@ async fn stream_interaction(
                     }
                     adk_gemini::interactions::Step::Other(v) => {
                         // Server-side tools: code_execution_call, google_search_call, etc.
-                        let t = v
-                            .get("type")
-                            .and_then(|t| t.as_str())
-                            .unwrap_or("unknown");
+                        let t = v.get("type").and_then(|t| t.as_str()).unwrap_or("unknown");
                         match t {
                             "code_execution_call" => "💻 executing code".to_string(),
                             "code_execution_result" => "📋 code result".to_string(),
@@ -143,10 +140,7 @@ async fn stream_interaction(
                 }
                 StepDelta::Other(v) => {
                     // Handle thought_summary, thought_signature, etc.
-                    let delta_type = v
-                        .get("type")
-                        .and_then(|t| t.as_str())
-                        .unwrap_or("unknown");
+                    let delta_type = v.get("type").and_then(|t| t.as_str()).unwrap_or("unknown");
                     if delta_type == "thought_summary" {
                         print!(".");
                         use std::io::Write;
@@ -172,7 +166,9 @@ async fn stream_interaction(
             }
 
             InteractionSseEvent::InteractionStatusUpdate { status, .. } => {
-                if status.is_terminal() && status != adk_gemini::interactions::InteractionStatus::Completed {
+                if status.is_terminal()
+                    && status != adk_gemini::interactions::InteractionStatus::Completed
+                {
                     println!("\n⚠️  Status: {status:?}");
                 }
             }
@@ -355,9 +351,7 @@ async fn agent_custom(gemini: &Gemini) -> anyhow::Result<()> {
         .create_agent()
         .id(agent_id)
         .base_agent("antigravity-preview-05-2026")
-        .system_instruction(
-            "You are a senior code reviewer. Follow .agents/AGENTS.md strictly.",
-        )
+        .system_instruction("You are a senior code reviewer. Follow .agents/AGENTS.md strictly.")
         .base_environment(base_env)
         .build_and_save()
         .await?;
@@ -426,7 +420,8 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     println!("Gemini Managed Agents — Practical Examples");
     println!("==========================================");

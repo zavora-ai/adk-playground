@@ -78,7 +78,10 @@ That concludes my assessment."#;
     let raw = r#"{"score": 1.0, "reasoning": "Perfect match", "verdict": "pass"}"#;
     let json2 = extract_json_from_text(raw).expect("raw JSON extraction");
     let verdict2: StructuredVerdict = serde_json::from_value(json2).unwrap();
-    println!("  Raw JSON:  score={:.2}, verdict={:?}", verdict2.score, verdict2.verdict);
+    println!(
+        "  Raw JSON:  score={:.2}, verdict={:?}",
+        verdict2.score, verdict2.verdict
+    );
 
     // Fallback when no JSON present
     let garbage = "I think it's pretty good overall.";
@@ -102,7 +105,7 @@ fn demo_cost_tracker() {
     // Compute cost for known models
     let models = [
         ("gpt-4o", 2000u64, 800u64),
-        ("gemini-2.5-flash", 5000, 1200),
+        ("gemini-3.7-flash", 5000, 1200),
         ("claude-3.5-sonnet", 3000, 1000),
     ];
 
@@ -157,8 +160,14 @@ fn demo_trace_analyzer() {
             name: "write_file".into(),
             args: serde_json::json!({"path": "output.txt", "content": "hello"}),
         },
-        ToolCallRecord { name: "search".into(), args: serde_json::json!({"query": "rust async"}) },
-        ToolCallRecord { name: "search".into(), args: serde_json::json!({"query": "rust async"}) },
+        ToolCallRecord {
+            name: "search".into(),
+            args: serde_json::json!({"query": "rust async"}),
+        },
+        ToolCallRecord {
+            name: "search".into(),
+            args: serde_json::json!({"query": "rust async"}),
+        },
     ];
 
     let analysis = analyzer.analyze_tool_calls(&calls);
@@ -166,7 +175,10 @@ fn demo_trace_analyzer() {
     println!("  Tool calls:      {}", analysis.total_tool_calls);
     println!("  Unique tools:    {}", analysis.unique_tools);
     println!("  Useful calls:    {}", analysis.useful_tool_calls);
-    println!("  Efficiency:      {:.1}%", analysis.efficiency_score * 100.0);
+    println!(
+        "  Efficiency:      {:.1}%",
+        analysis.efficiency_score * 100.0
+    );
     println!("  Diagnostics:");
     for diag in &analysis.diagnostics {
         println!("    [{:?}] {}", diag.pattern_type, diag.description);
@@ -195,7 +207,9 @@ fn demo_baseline_store() {
     accuracy.insert("case_2".to_string(), 0.88);
     metrics.insert("accuracy".to_string(), accuracy);
 
-    store.save("weather_agent_eval", &metrics).expect("save baseline");
+    store
+        .save("weather_agent_eval", &metrics)
+        .expect("save baseline");
     println!("  Saved baseline: accuracy case_1=0.95, case_2=0.88");
 
     // Load it back
@@ -204,21 +218,32 @@ fn demo_baseline_store() {
 
     // Check with slightly degraded metrics
     let mut degraded = metrics.clone();
-    degraded.get_mut("accuracy").unwrap().insert("case_1".to_string(), 0.78);
+    degraded
+        .get_mut("accuracy")
+        .unwrap()
+        .insert("case_1".to_string(), 0.78);
 
     let regressions = store.check_regressions(&degraded, 0.05).expect("check");
     println!("  Degraded case_1 to 0.78 (tolerance=0.05):");
     for reg in &regressions {
+        let current = reg
+            .current_value
+            .map_or_else(|| "missing".to_string(), |value| format!("{value:.2}"));
         println!(
-            "    REGRESSION: {} / {} — baseline={:.2}, current={:.2}, delta={:.2}",
-            reg.metric_name, reg.case_id, reg.baseline_value, reg.current_value, reg.delta
+            "    REGRESSION: {} / {} — baseline={:.2}, current={current}, delta={:.2}",
+            reg.metric_name, reg.case_id, reg.baseline_value, reg.delta
         );
     }
 
     // No regression when within tolerance
     let mut within_tolerance = metrics.clone();
-    within_tolerance.get_mut("accuracy").unwrap().insert("case_1".to_string(), 0.92);
-    let no_reg = store.check_regressions(&within_tolerance, 0.05).expect("check");
+    within_tolerance
+        .get_mut("accuracy")
+        .unwrap()
+        .insert("case_1".to_string(), 0.92);
+    let no_reg = store
+        .check_regressions(&within_tolerance, 0.05)
+        .expect("check");
     println!("  Within tolerance (0.92): regressions={}", no_reg.len());
     println!();
 }
@@ -313,17 +338,26 @@ fn demo_annotation_store() {
     ];
 
     // Write JSONL
-    let content: String =
-        records.iter().map(|r| serde_json::to_string(r).unwrap()).collect::<Vec<_>>().join("\n");
+    let content: String = records
+        .iter()
+        .map(|r| serde_json::to_string(r).unwrap())
+        .collect::<Vec<_>>()
+        .join("\n");
     std::fs::write(&jsonl_path, &content).expect("write jsonl");
     println!("  Exported {} records to JSONL", records.len());
 
     // Import with valid case IDs
-    let valid_ids: HashSet<String> =
-        ["case_weather", "case_joke", "case_unknown"].iter().map(|s| s.to_string()).collect();
+    let valid_ids: HashSet<String> = ["case_weather", "case_joke", "case_unknown"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
     let (imported, warnings) = AnnotationStore::import(&jsonl_path, &valid_ids).expect("import");
 
-    println!("  Imported {} records, {} warnings", imported.len(), warnings.len());
+    println!(
+        "  Imported {} records, {} warnings",
+        imported.len(),
+        warnings.len()
+    );
     for rec in &imported {
         if let Some(verdict) = &rec.verdict {
             println!(
@@ -348,17 +382,31 @@ fn demo_wilcoxon() {
     // Scenario 1: Clear winner (agent A consistently better)
     let diffs_clear = vec![0.3, 0.25, 0.4, 0.35, 0.28, 0.32, 0.38, 0.27, 0.31, 0.29];
     let p_clear = wilcoxon_signed_rank(&diffs_clear);
-    println!("  Consistent positive diffs: p={:.6} (significant={})", p_clear, p_clear < 0.05);
+    println!(
+        "  Consistent positive diffs: p={:.6} (significant={})",
+        p_clear,
+        p_clear < 0.05
+    );
 
     // Scenario 2: Mixed results (no clear winner)
-    let diffs_mixed = vec![0.1, -0.15, 0.05, -0.08, 0.12, -0.1, 0.03, -0.07, 0.09, -0.11];
+    let diffs_mixed = vec![
+        0.1, -0.15, 0.05, -0.08, 0.12, -0.1, 0.03, -0.07, 0.09, -0.11,
+    ];
     let p_mixed = wilcoxon_signed_rank(&diffs_mixed);
-    println!("  Mixed differences:         p={:.6} (significant={})", p_mixed, p_mixed < 0.05);
+    println!(
+        "  Mixed differences:         p={:.6} (significant={})",
+        p_mixed,
+        p_mixed < 0.05
+    );
 
     // Scenario 3: All zeros (no difference)
     let diffs_zero = vec![0.0, 0.0, 0.0, 0.0, 0.0];
     let p_zero = wilcoxon_signed_rank(&diffs_zero);
-    println!("  All zeros:                 p={:.6} (significant={})", p_zero, p_zero < 0.05);
+    println!(
+        "  All zeros:                 p={:.6} (significant={})",
+        p_zero,
+        p_zero < 0.05
+    );
 
     // Empty input
     let p_empty = wilcoxon_signed_rank(&[]);
@@ -379,7 +427,10 @@ fn demo_test_generator() {
     // We need a mock LLM for the TestGenerator struct (not actually called)
     let mock_llm = std::sync::Arc::new(MockLlm);
 
-    let config = GeneratorConfig { cases_per_description: 3, include_tool_expectations: true };
+    let config = GeneratorConfig {
+        cases_per_description: 3,
+        include_tool_expectations: true,
+    };
     let generator = TestGenerator::with_config(mock_llm, config);
 
     // Simulate production events
@@ -405,16 +456,24 @@ fn demo_test_generator() {
                     id: Some("call_1".to_string()),
                     thought_signature: None,
                 },
-                Part::Text { text: "The weather in Tokyo is 18°C and partly cloudy.".to_string() },
+                Part::Text {
+                    text: "The weather in Tokyo is 18°C and partly cloudy.".to_string(),
+                },
             ],
         }),
         ..Default::default()
     };
     events.push(model_event);
 
-    let cases = generator.generate_from_events(&events).expect("generate from events");
+    let cases = generator
+        .generate_from_events(&events)
+        .expect("generate from events");
 
-    println!("  Generated {} eval case(s) from {} event(s)", cases.len(), events.len());
+    println!(
+        "  Generated {} eval case(s) from {} event(s)",
+        cases.len(),
+        events.len()
+    );
     for case in &cases {
         println!("  Case ID: {}", case.eval_id);
         println!("  Tags: {:?}", case.tags);
@@ -432,7 +491,10 @@ fn demo_test_generator() {
     }
 
     // Show metadata struct
-    let meta = EvalCaseMetadata { generated: true, source: Some("events".to_string()) };
+    let meta = EvalCaseMetadata {
+        generated: true,
+        source: Some("events".to_string()),
+    };
     println!("  Metadata: {:?}", meta);
     println!();
 }
@@ -450,10 +512,22 @@ fn demo_conversation_scorer() {
     // Show configuration
     let config = ConversationScorerConfig::default();
     println!("  Default config:");
-    println!("    context_retention_threshold: {}", config.context_retention_threshold);
-    println!("    goal_completion_threshold:   {}", config.goal_completion_threshold);
-    println!("    coherence_threshold:         {}", config.coherence_threshold);
-    println!("    topic_drift_threshold:       {}", config.topic_drift_threshold);
+    println!(
+        "    context_retention_threshold: {}",
+        config.context_retention_threshold
+    );
+    println!(
+        "    goal_completion_threshold:   {}",
+        config.goal_completion_threshold
+    );
+    println!(
+        "    coherence_threshold:         {}",
+        config.coherence_threshold
+    );
+    println!(
+        "    topic_drift_threshold:       {}",
+        config.topic_drift_threshold
+    );
     println!();
 
     // Custom config
@@ -515,7 +589,10 @@ fn demo_embedding_scorer() {
     let c = vec![1.0_f32, 0.0, 0.0];
     let d = vec![-1.0_f32, 0.0, 0.0];
     let sim_opposite = cosine_similarity(&c, &d);
-    println!("  Opposite vectors:      {:.6} (clamped from -1.0)", sim_opposite);
+    println!(
+        "  Opposite vectors:      {:.6} (clamped from -1.0)",
+        sim_opposite
+    );
 
     // Zero vector edge case
     let zero = vec![0.0_f32, 0.0, 0.0];

@@ -1,5 +1,6 @@
 use adk_core::{Content, RunConfig, SessionId, UserId};
 use adk_rust::futures::StreamExt;
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use adk_rust::session::{CreateRequest, SessionService};
 use adk_tool::tool;
@@ -45,7 +46,10 @@ struct AnalyzeArgs {
 #[tool]
 async fn analyze_data(args: AnalyzeArgs) -> adk_tool::Result<serde_json::Value> {
     tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
-    println!("  🔬 Analyzing: {}...", &args.data[..args.data.len().min(40)]);
+    println!(
+        "  🔬 Analyzing: {}...",
+        &args.data[..args.data.len().min(40)]
+    );
     Ok(serde_json::json!({
         "sentiment": "positive",
         "confidence": 0.92,
@@ -76,8 +80,11 @@ async fn main() -> anyhow::Result<()> {
 
     println!("=== Bounded Execution — RunConfig Production Controls ===\n");
 
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     // ── Part 1: Configure bounded execution ──
     println!("── Part 1: RunConfig with Bounds ──\n");
@@ -130,22 +137,12 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: Some(run_config),
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions)
+        .run_config(run_config)
+        .build()?;
 
     // ── Part 3: Run with bounded execution ──
     println!("\n── Part 3: Bounded Execution ──\n");

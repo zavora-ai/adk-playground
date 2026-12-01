@@ -1,7 +1,7 @@
 //! Ambient Cron Agent Example
 //!
 //! Demonstrates **Ambient Agents** with a CronTrigger and real LLM integration.
-//! The agent wraps a Gemini-powered motivational quote generator with lifecycle
+//! The agent wraps an OpenAI-powered motivational quote generator with lifecycle
 //! control (start → pause → resume → stop).
 //!
 //! The CronTrigger fires every 2 seconds for demonstration purposes. The ambient
@@ -23,26 +23,25 @@
 //! ```
 //!
 //! No API key is required since the ambient agent currently logs trigger events
-//! without invoking the LLM. If `GOOGLE_API_KEY` is set, the example notes that
+//! without invoking the LLM. If `OPENAI_API_KEY` is set, the example notes that
 //! the agent *would* be invoked in a full production setup.
 
 use std::sync::Arc;
 
 use adk_agent::{AmbientAgent, AmbientAgentStatus, CronTrigger, LlmAgentBuilder};
 use adk_core::Agent;
-use adk_model::GeminiModel;
+use adk_model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use tracing_subscriber::EnvFilter;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const MODEL_NAME: &str = "gemini-2.5-flash";
+const MODEL_NAME: &str = "gpt-5.6-luna";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 fn api_key() -> Option<String> {
-    std::env::var("GOOGLE_API_KEY")
+    std::env::var("OPENAI_API_KEY")
         .ok()
-        .or_else(|| std::env::var("GEMINI_API_KEY").ok())
         .filter(|key| !key.trim().is_empty())
 }
 
@@ -80,30 +79,33 @@ async fn main() -> anyhow::Result<()> {
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
         .with_target(false)
-        .init();
+        .try_init()
+        .ok();
 
     print_banner();
 
     // ─── Step 1: Create the underlying LlmAgent ──────────────────────────
-    print_section("Step 1: Creating Gemini-powered quote agent");
+    print_section("Step 1: Creating OpenAI-powered quote agent");
 
     let has_key = api_key().is_some();
 
-    // The AmbientAgent needs an Arc<dyn Agent>. We build a real Gemini agent
+    // The AmbientAgent needs an Arc<dyn Agent>. We build a real OpenAI agent
     // if a key is available; otherwise use a dummy key (the agent is never actually
     // invoked via Runner in this demo — only triggers fire).
     let key = api_key().unwrap_or_else(|| "not-set".to_string());
 
     if has_key {
-        println!("  🔑 GOOGLE_API_KEY detected — building real Gemini agent");
+        println!("  🔑 OPENAI_API_KEY detected — building real OpenAI agent");
         println!("  📡 Model: {MODEL_NAME}");
     } else {
-        println!("  ℹ️  No GOOGLE_API_KEY set — using placeholder key for agent creation");
-        println!("  💡 Set GOOGLE_API_KEY to enable real LLM invocations");
+        println!("  ℹ️  No OPENAI_API_KEY set — using placeholder key for agent creation");
+        println!("  💡 Set OPENAI_API_KEY to enable real LLM invocations");
         println!("  💡 The trigger/lifecycle demo works without a key");
     }
 
-    let model = Arc::new(GeminiModel::new(&key, MODEL_NAME)?);
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &key, MODEL_NAME,
+    ))?);
     let agent: Arc<dyn Agent> = Arc::new(
         LlmAgentBuilder::new("motivational-quote-generator")
             .model(model)

@@ -14,7 +14,7 @@
 //!
 //! ## Prerequisites
 //!
-//! - `GOOGLE_API_KEY` environment variable set (for the Gemini LLM provider)
+//! - `OPENAI_API_KEY` environment variable set (for the OpenAI LLM provider)
 //!
 //! ## Run
 //!
@@ -44,7 +44,7 @@ fn require_env(name: &str) -> anyhow::Result<String> {
 fn classify_llm_error(err: &anyhow::Error) -> &'static str {
     let msg = err.to_string().to_lowercase();
     if msg.contains("401") || msg.contains("unauthorized") || msg.contains("invalid api key") {
-        "Authentication failed. Check that GOOGLE_API_KEY is valid and not expired."
+        "Authentication failed. Check that OPENAI_API_KEY is valid and not expired."
     } else if msg.contains("429") || msg.contains("rate limit") || msg.contains("quota") {
         "Rate limited. Wait a moment and try again, or check your API quota."
     } else if msg.contains("token") || msg.contains("context length") {
@@ -281,9 +281,7 @@ fn generate_summary(events: &[ConversationEvent]) -> String {
         .map(|e| e.content.as_str())
         .collect();
 
-    let mut summary = String::from(
-        "[LLM-Generated Summary] Previous conversation covered: ",
-    );
+    let mut summary = String::from("[LLM-Generated Summary] Previous conversation covered: ");
 
     if !topics.is_empty() {
         summary.push_str("User asked about ");
@@ -323,18 +321,54 @@ fn generate_summary(events: &[ConversationEvent]) -> String {
 /// with progressively longer responses that accumulate tokens.
 fn build_conversation() -> Vec<ConversationEvent> {
     let turns: Vec<(Role, &str)> = vec![
-        (Role::User, "What is Rust's ownership model and how does it prevent data races at compile time?"),
-        (Role::Assistant, "Rust's ownership model ensures memory safety without garbage collection through three key rules: First, each value in Rust has exactly one owner variable at any given time. When the owner goes out of scope, the value is automatically dropped and its memory freed. Second, ownership can be transferred (moved) to another variable, which invalidates the original. Third, the borrow checker enforces that you can have either one mutable reference OR any number of immutable references to a value, but never both simultaneously. This prevents data races at compile time because concurrent mutable access becomes impossible — the compiler rejects any code that could lead to two threads writing to the same memory location. The lifetime system further ensures references never outlive the data they point to, preventing use-after-free bugs entirely."),
-        (Role::User, "How does async/await work in Rust compared to JavaScript and Python? What makes it different?"),
-        (Role::Assistant, "Rust's async/await differs fundamentally from JavaScript and Python in several important ways. First, Rust futures are lazy and zero-cost — they don't execute until explicitly polled by an executor. In JavaScript, a Promise starts executing immediately when created. In Python, coroutines also need to be awaited but the event loop is built into the language runtime. Second, Rust requires an explicit async runtime like tokio or async-std because the language itself has no built-in executor. JavaScript has its event loop baked into the engine (V8, SpiderMonkey), and Python has asyncio in the standard library. Third, Rust futures compile down to state machines with no heap allocation required — each .await point becomes a state variant. This makes them truly zero-cost compared to JavaScript Promises which always allocate on the heap. Fourth, Rust futures are 'pull-based' (the executor polls them for progress) rather than 'push-based' (callbacks notify completion). This gives precise control over scheduling, cancellation, and backpressure that's difficult to achieve in other languages."),
-        (Role::User, "Can you explain how tokio's work-stealing task scheduler works internally and why it uses that approach?"),
-        (Role::Assistant, "Tokio's work-stealing scheduler is a sophisticated multi-threaded runtime designed for maximum throughput and low latency. Here's how it works internally: The scheduler maintains a pool of worker threads (typically one per CPU core). Each worker has its own local run queue implemented as a fixed-size ring buffer (currently 256 slots). When you call tokio::spawn(), the new task is pushed onto the current worker's local queue using LIFO (Last-In-First-Out) ordering. LIFO is chosen because recently spawned tasks are likely to access memory that's still hot in the CPU's L1/L2 cache, improving cache locality significantly. When a worker's local queue is empty, it attempts to steal tasks from other workers' queues using FIFO (First-In-First-Out) ordering. FIFO stealing means it takes the oldest task from the victim's queue — this task is likely 'cold' in the victim's cache anyway, so moving it to another core has minimal cache penalty. The scheduler also maintains a global injection queue for tasks that can't fit in local queues or are spawned from non-worker threads. Tokio uses cooperative scheduling — tasks must yield at .await points. If a task runs too long without yielding, it can starve other tasks on the same worker. Tokio includes a budget system that forces yields after a certain number of operations to prevent this starvation."),
-        (Role::User, "What are the best practices for error handling in production async Rust applications?"),
-        (Role::Assistant, "For production async Rust error handling, follow these best practices: 1) Use thiserror for library error types — define structured error enums with descriptive variants that carry context. Each variant should include enough information to diagnose the issue without looking at source code. 2) Use anyhow in application-level code for flexible error propagation with .context() to add human-readable descriptions at each call site. 3) Never use unwrap() or expect() in production async code — panics in spawned tasks are caught by the runtime but are extremely difficult to debug in production. Use proper Result propagation instead. 4) Implement From conversions between your error types to enable the ? operator across module boundaries. 5) For streams and channels, use Result<T, E> as the Item type so consumers can handle errors gracefully without the stream terminating. 6) Handle JoinError from tokio::spawn explicitly — it indicates either a panic (task panicked) or cancellation (task was aborted). Both cases need different handling. 7) Use tracing for structured error logging with span context so you can correlate errors across async task boundaries. 8) Consider implementing retry logic with exponential backoff for transient failures like network timeouts or rate limits. 9) Use circuit breakers for external service calls to prevent cascade failures."),
-        (Role::User, "How do I implement graceful shutdown in a tokio application with multiple background services?"),
-        (Role::Assistant, "Implementing graceful shutdown in a tokio application with multiple services requires careful coordination. Here's the complete pattern: 1) Signal handling: Use tokio::signal::ctrl_c() or unix::signal(SignalKind::terminate()) to listen for SIGTERM and SIGINT. Create a shared shutdown mechanism — either a tokio::sync::broadcast channel or a CancellationToken from tokio-util. 2) Propagation: Each long-running service task should tokio::select! between its main work loop and the shutdown signal. When the signal fires, the task begins its cleanup sequence. 3) Ordering: Stop accepting new work first (drop the TcpListener or stop polling for new messages). Then drain in-flight requests with a deadline using tokio::time::timeout. 4) Resource cleanup: Flush buffered data (logs, metrics, database write-ahead logs). Close database connection pools gracefully. Deregister from service discovery. 5) Deadline enforcement: Set a maximum shutdown duration (e.g., 30 seconds). If tasks don't complete within this window, log a warning and force-exit. 6) Health checks: During shutdown, return 503 Service Unavailable from health endpoints so load balancers stop routing traffic. 7) The overall pattern is: receive signal → mark shutting down → stop accepting → drain with timeout → flush → deregister → exit. Use a JoinSet to track all spawned tasks and await their completion during the drain phase."),
-        (Role::User, "What about structured concurrency patterns in Rust? How do JoinSet and TaskTracker compare?"),
-        (Role::Assistant, "Structured concurrency in Rust ensures spawned tasks have well-defined lifetimes tied to their parent scope. Tokio provides two main primitives: JoinSet and TaskTracker. JoinSet (tokio::task::JoinSet) is a collection of spawned tasks that you can await as a group. You spawn tasks into it with join_set.spawn(), and retrieve results with join_set.join_next().await. When the JoinSet is dropped, all tasks in it are aborted — this is the key structured concurrency guarantee. It's ideal for fan-out/fan-in patterns where you spawn N tasks and collect all results. TaskTracker (from tokio-util) is designed for graceful shutdown scenarios. Unlike JoinSet, it doesn't abort tasks on drop. Instead, you call tracker.close() to stop accepting new tasks, then tracker.wait().await to wait for all tracked tasks to complete. This is perfect for server handlers where you want to drain in-flight requests during shutdown without aborting them. The key differences: JoinSet owns tasks and aborts on drop (strict structured concurrency), while TaskTracker tracks tasks without ownership and waits for completion (cooperative shutdown). Use JoinSet for computational fan-out, TaskTracker for service lifecycle management. Both prevent task leaks — the most common concurrency bug in async Rust applications. Additionally, you can combine both: use TaskTracker at the service level and JoinSet within individual request handlers for parallel sub-operations."),
+        (
+            Role::User,
+            "What is Rust's ownership model and how does it prevent data races at compile time?",
+        ),
+        (
+            Role::Assistant,
+            "Rust's ownership model ensures memory safety without garbage collection through three key rules: First, each value in Rust has exactly one owner variable at any given time. When the owner goes out of scope, the value is automatically dropped and its memory freed. Second, ownership can be transferred (moved) to another variable, which invalidates the original. Third, the borrow checker enforces that you can have either one mutable reference OR any number of immutable references to a value, but never both simultaneously. This prevents data races at compile time because concurrent mutable access becomes impossible — the compiler rejects any code that could lead to two threads writing to the same memory location. The lifetime system further ensures references never outlive the data they point to, preventing use-after-free bugs entirely.",
+        ),
+        (
+            Role::User,
+            "How does async/await work in Rust compared to JavaScript and Python? What makes it different?",
+        ),
+        (
+            Role::Assistant,
+            "Rust's async/await differs fundamentally from JavaScript and Python in several important ways. First, Rust futures are lazy and zero-cost — they don't execute until explicitly polled by an executor. In JavaScript, a Promise starts executing immediately when created. In Python, coroutines also need to be awaited but the event loop is built into the language runtime. Second, Rust requires an explicit async runtime like tokio or async-std because the language itself has no built-in executor. JavaScript has its event loop baked into the engine (V8, SpiderMonkey), and Python has asyncio in the standard library. Third, Rust futures compile down to state machines with no heap allocation required — each .await point becomes a state variant. This makes them truly zero-cost compared to JavaScript Promises which always allocate on the heap. Fourth, Rust futures are 'pull-based' (the executor polls them for progress) rather than 'push-based' (callbacks notify completion). This gives precise control over scheduling, cancellation, and backpressure that's difficult to achieve in other languages.",
+        ),
+        (
+            Role::User,
+            "Can you explain how tokio's work-stealing task scheduler works internally and why it uses that approach?",
+        ),
+        (
+            Role::Assistant,
+            "Tokio's work-stealing scheduler is a sophisticated multi-threaded runtime designed for maximum throughput and low latency. Here's how it works internally: The scheduler maintains a pool of worker threads (typically one per CPU core). Each worker has its own local run queue implemented as a fixed-size ring buffer (currently 256 slots). When you call tokio::spawn(), the new task is pushed onto the current worker's local queue using LIFO (Last-In-First-Out) ordering. LIFO is chosen because recently spawned tasks are likely to access memory that's still hot in the CPU's L1/L2 cache, improving cache locality significantly. When a worker's local queue is empty, it attempts to steal tasks from other workers' queues using FIFO (First-In-First-Out) ordering. FIFO stealing means it takes the oldest task from the victim's queue — this task is likely 'cold' in the victim's cache anyway, so moving it to another core has minimal cache penalty. The scheduler also maintains a global injection queue for tasks that can't fit in local queues or are spawned from non-worker threads. Tokio uses cooperative scheduling — tasks must yield at .await points. If a task runs too long without yielding, it can starve other tasks on the same worker. Tokio includes a budget system that forces yields after a certain number of operations to prevent this starvation.",
+        ),
+        (
+            Role::User,
+            "What are the best practices for error handling in production async Rust applications?",
+        ),
+        (
+            Role::Assistant,
+            "For production async Rust error handling, follow these best practices: 1) Use thiserror for library error types — define structured error enums with descriptive variants that carry context. Each variant should include enough information to diagnose the issue without looking at source code. 2) Use anyhow in application-level code for flexible error propagation with .context() to add human-readable descriptions at each call site. 3) Never use unwrap() or expect() in production async code — panics in spawned tasks are caught by the runtime but are extremely difficult to debug in production. Use proper Result propagation instead. 4) Implement From conversions between your error types to enable the ? operator across module boundaries. 5) For streams and channels, use Result<T, E> as the Item type so consumers can handle errors gracefully without the stream terminating. 6) Handle JoinError from tokio::spawn explicitly — it indicates either a panic (task panicked) or cancellation (task was aborted). Both cases need different handling. 7) Use tracing for structured error logging with span context so you can correlate errors across async task boundaries. 8) Consider implementing retry logic with exponential backoff for transient failures like network timeouts or rate limits. 9) Use circuit breakers for external service calls to prevent cascade failures.",
+        ),
+        (
+            Role::User,
+            "How do I implement graceful shutdown in a tokio application with multiple background services?",
+        ),
+        (
+            Role::Assistant,
+            "Implementing graceful shutdown in a tokio application with multiple services requires careful coordination. Here's the complete pattern: 1) Signal handling: Use tokio::signal::ctrl_c() or unix::signal(SignalKind::terminate()) to listen for SIGTERM and SIGINT. Create a shared shutdown mechanism — either a tokio::sync::broadcast channel or a CancellationToken from tokio-util. 2) Propagation: Each long-running service task should tokio::select! between its main work loop and the shutdown signal. When the signal fires, the task begins its cleanup sequence. 3) Ordering: Stop accepting new work first (drop the TcpListener or stop polling for new messages). Then drain in-flight requests with a deadline using tokio::time::timeout. 4) Resource cleanup: Flush buffered data (logs, metrics, database write-ahead logs). Close database connection pools gracefully. Deregister from service discovery. 5) Deadline enforcement: Set a maximum shutdown duration (e.g., 30 seconds). If tasks don't complete within this window, log a warning and force-exit. 6) Health checks: During shutdown, return 503 Service Unavailable from health endpoints so load balancers stop routing traffic. 7) The overall pattern is: receive signal → mark shutting down → stop accepting → drain with timeout → flush → deregister → exit. Use a JoinSet to track all spawned tasks and await their completion during the drain phase.",
+        ),
+        (
+            Role::User,
+            "What about structured concurrency patterns in Rust? How do JoinSet and TaskTracker compare?",
+        ),
+        (
+            Role::Assistant,
+            "Structured concurrency in Rust ensures spawned tasks have well-defined lifetimes tied to their parent scope. Tokio provides two main primitives: JoinSet and TaskTracker. JoinSet (tokio::task::JoinSet) is a collection of spawned tasks that you can await as a group. You spawn tasks into it with join_set.spawn(), and retrieve results with join_set.join_next().await. When the JoinSet is dropped, all tasks in it are aborted — this is the key structured concurrency guarantee. It's ideal for fan-out/fan-in patterns where you spawn N tasks and collect all results. TaskTracker (from tokio-util) is designed for graceful shutdown scenarios. Unlike JoinSet, it doesn't abort tasks on drop. Instead, you call tracker.close() to stop accepting new tasks, then tracker.wait().await to wait for all tracked tasks to complete. This is perfect for server handlers where you want to drain in-flight requests during shutdown without aborting them. The key differences: JoinSet owns tasks and aborts on drop (strict structured concurrency), while TaskTracker tracks tasks without ownership and waits for completion (cooperative shutdown). Use JoinSet for computational fan-out, TaskTracker for service lifecycle management. Both prevent task leaks — the most common concurrency bug in async Rust applications. Additionally, you can combine both: use TaskTracker at the service level and JoinSet within individual request handlers for parallel sub-operations.",
+        ),
     ];
 
     turns
@@ -364,12 +398,13 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     print_banner("Context Compaction");
 
-    let api_key = require_env("GOOGLE_API_KEY")?;
-    print_success(&format!("GOOGLE_API_KEY loaded ({} chars)", api_key.len()));
+    let api_key = require_env("OPENAI_API_KEY")?;
+    print_success(&format!("OPENAI_API_KEY loaded ({} chars)", api_key.len()));
     println!();
 
     // -----------------------------------------------------------------------
@@ -532,14 +567,10 @@ async fn main() -> anyhow::Result<()> {
 
     print_success("Truncation strategy coherence check:");
     if truncation_has_context {
-        println!(
-            "      ✓ Context about tokio's scheduler is preserved in recent events"
-        );
+        println!("      ✓ Context about tokio's scheduler is preserved in recent events");
         println!("      ✓ Follow-up can be answered from remaining context");
     } else {
-        println!(
-            "      ⚠ Context about tokio's scheduler was truncated (older turn)"
-        );
+        println!("      ⚠ Context about tokio's scheduler was truncated (older turn)");
         println!("      ⚠ Follow-up would lack context — model may hallucinate");
     }
     println!();
@@ -577,9 +608,7 @@ async fn main() -> anyhow::Result<()> {
         "      L1/L2 cache hits) and FIFO for stealing (taking the oldest task from \
          another worker,"
     );
-    println!(
-        "      which is likely 'cold' anyway). This balances locality with fairness.\""
-    );
+    println!("      which is likely 'cold' anyway). This balances locality with fairness.\"");
     println!();
 
     // -----------------------------------------------------------------------
@@ -626,7 +655,10 @@ async fn main() -> anyhow::Result<()> {
     // -----------------------------------------------------------------------
 
     print_summary(&[
-        &format!("Initial context: {initial_tokens} tokens ({} events)", conversation.len()),
+        &format!(
+            "Initial context: {initial_tokens} tokens ({} events)",
+            conversation.len()
+        ),
         &format!("Context budget: {context_budget} tokens"),
         &format!(
             "After TruncationCompaction: {truncated_tokens} tokens ({} events, {reduction_pct:.1}% reduction)",
@@ -753,7 +785,11 @@ mod tests {
     fn test_truncation_compaction_reduces_tokens() {
         let events: Vec<ConversationEvent> = (0..10)
             .map(|i| ConversationEvent {
-                role: if i % 2 == 0 { Role::User } else { Role::Assistant },
+                role: if i % 2 == 0 {
+                    Role::User
+                } else {
+                    Role::Assistant
+                },
                 content: format!("Message number {i} with some content to fill tokens"),
                 estimated_tokens: 100,
                 turn: i / 2 + 1,
@@ -781,7 +817,11 @@ mod tests {
     fn test_truncation_preserves_recent_events() {
         let events: Vec<ConversationEvent> = (0..8)
             .map(|i| ConversationEvent {
-                role: if i % 2 == 0 { Role::User } else { Role::Assistant },
+                role: if i % 2 == 0 {
+                    Role::User
+                } else {
+                    Role::Assistant
+                },
                 content: format!("Message {i}"),
                 estimated_tokens: 50,
                 turn: i / 2 + 1,
@@ -808,7 +848,11 @@ mod tests {
     fn test_summarisation_compaction_reduces_tokens() {
         let events: Vec<ConversationEvent> = (0..10)
             .map(|i| ConversationEvent {
-                role: if i % 2 == 0 { Role::User } else { Role::Assistant },
+                role: if i % 2 == 0 {
+                    Role::User
+                } else {
+                    Role::Assistant
+                },
                 content: format!("Message number {i} with detailed content about topic {i}"),
                 estimated_tokens: 100,
                 turn: i / 2 + 1,
@@ -834,7 +878,11 @@ mod tests {
     fn test_summarisation_creates_system_summary() {
         let events: Vec<ConversationEvent> = (0..8)
             .map(|i| ConversationEvent {
-                role: if i % 2 == 0 { Role::User } else { Role::Assistant },
+                role: if i % 2 == 0 {
+                    Role::User
+                } else {
+                    Role::Assistant
+                },
                 content: format!("Message about topic {i}"),
                 estimated_tokens: 50,
                 turn: i / 2 + 1,
@@ -895,10 +943,8 @@ mod tests {
 
     #[test]
     fn test_compaction_config_creation() {
-        let config = CompactionConfig::new(
-            Box::new(TruncationCompaction { preserve_recent: 4 }),
-            2000,
-        );
+        let config =
+            CompactionConfig::new(Box::new(TruncationCompaction { preserve_recent: 4 }), 2000);
         assert_eq!(config.context_budget, 2000);
         assert_eq!(config.strategy.name(), "TruncationCompaction");
     }

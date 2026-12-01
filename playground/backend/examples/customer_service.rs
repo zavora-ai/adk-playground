@@ -1,5 +1,6 @@
 use adk_core::{SessionId, UserId};
 use adk_rust::futures::StreamExt;
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use adk_rust::session::{CreateRequest, SessionService};
 use adk_rust::tool::AgentTool;
@@ -54,6 +55,7 @@ async fn process_refund(args: RefundRequest) -> adk_tool::Result<serde_json::Val
         return Ok(serde_json::json!({
             "status": "pending_approval",
             "refund_id": "REF-20260320-001",
+            "customer_id": args.customer_id,
             "amount": args.amount,
             "reason": args.reason,
             "message": "Refund exceeds $50 limit. Manager approval required.",
@@ -107,8 +109,11 @@ async fn approve_refund(args: ApprovalDecision) -> adk_tool::Result<serde_json::
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     // ── Tier 1: Billing Agent ──
     // Can look up accounts and initiate refunds, but refunds >$50 need escalation
@@ -187,22 +192,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent: coordinator,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(coordinator)
+        .session_service(sessions)
+        .build()?;
 
     // ── Customer Interaction ────────────────────────────────
 
@@ -213,8 +207,10 @@ async fn main() -> anyhow::Result<()> {
 
     // Customer reports a billing problem — should trigger full escalation flow:
     // coordinator → billing_agent (lookup + refund → pending) → manager_agent (approve) → summary
-    println!("👤 Customer: I see two charges of $79 on March 1st for my Business Plan. \
-              My account is alex@example.com. Please refund the duplicate and confirm it's approved.\n");
+    println!(
+        "👤 Customer: I see two charges of $79 on March 1st for my Business Plan. \
+              My account is alex@example.com. Please refund the duplicate and confirm it's approved.\n"
+    );
 
     let msg = Content::new("user").with_text(
         "I see two charges of $79 on March 1st for my Business Plan. \

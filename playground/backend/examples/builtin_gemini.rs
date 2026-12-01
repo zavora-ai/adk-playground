@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 const THIN: &str = "────────────────────────────────────────────────────────";
 const THICK: &str = "════════════════════════════════════════════════════════";
-const MODEL_NAME: &str = "gemini-3-pro-preview";
+const MODEL_NAME: &str = "gemini-3.1-pro-preview";
 
 fn model_name() -> String {
     std::env::var("GEMINI_MODEL").unwrap_or_else(|_| MODEL_NAME.to_string())
@@ -172,22 +172,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions)
+        .build()?;
 
     let uid = UserId::new("user")?;
     let sid = SessionId::new("s1")?;

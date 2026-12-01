@@ -1,5 +1,6 @@
 use adk_core::{SessionId, UserId};
 use adk_rust::futures::StreamExt;
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use adk_rust::session::{CreateRequest, SessionService};
 use adk_tool::tool;
@@ -33,7 +34,10 @@ struct TranslateArgs {
 /// Translate text to a target language.
 #[tool]
 async fn translate(args: TranslateArgs) -> adk_tool::Result<serde_json::Value> {
-    println!("  🌐 Translating to {}: \"{}\"", args.target_lang, args.text);
+    println!(
+        "  🌐 Translating to {}: \"{}\"",
+        args.target_lang, args.text
+    );
     let translated = match args.target_lang.as_str() {
         "es" => format!("[ES] {}", args.text),
         "fr" => format!("[FR] {}", args.text),
@@ -58,7 +62,10 @@ struct SentimentArgs {
 /// Analyze the sentiment of text.
 #[tool]
 async fn analyze_sentiment(args: SentimentArgs) -> adk_tool::Result<serde_json::Value> {
-    println!("  💭 Analyzing sentiment: \"{}\"", &args.text[..args.text.len().min(50)]);
+    println!(
+        "  💭 Analyzing sentiment: \"{}\"",
+        &args.text[..args.text.len().min(50)]
+    );
     Ok(serde_json::json!({
         "text": args.text,
         "sentiment": "positive",
@@ -79,9 +86,17 @@ struct SummarizeArgs {
 #[tool]
 async fn summarize_text(args: SummarizeArgs) -> adk_tool::Result<serde_json::Value> {
     let max = args.max_sentences.unwrap_or(3);
-    println!("  📋 Summarizing ({} sentence max)", max);
+    println!(
+        "  📋 Summarizing {} characters ({} sentence max)",
+        args.text.len(),
+        max
+    );
     Ok(serde_json::json!({
-        "summary": format!("Key points from the text (max {} sentences)", max),
+        "summary": format!(
+            "Key points from {} characters of text (max {} sentences)",
+            args.text.len(),
+            max
+        ),
         "sentence_count": max.min(2),
         "compression_ratio": 0.3
     }))
@@ -133,10 +148,12 @@ async fn main() -> anyhow::Result<()> {
     println!("     Capabilities:");
     if let Some(caps) = manifest["capabilities"].as_array() {
         for cap in caps {
-            println!("       • {} — trust={}, rate={}rpm",
+            println!(
+                "       • {} — trust={}, rate={}rpm",
                 cap["name"].as_str().unwrap_or("?"),
                 cap["trust_level"].as_str().unwrap_or("?"),
-                cap["rate_limit"]["requests_per_minute"]);
+                cap["rate_limit"]["requests_per_minute"]
+            );
         }
     }
     println!("\n     Discovery: GET /.well-known/awp.json");
@@ -146,8 +163,11 @@ async fn main() -> anyhow::Result<()> {
     // ── Part 2: Build the AWP-capable agent ──
     println!("\n── Part 2: AWP Agent with Tools ──\n");
 
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     let agent = Arc::new(
         LlmAgentBuilder::new("language_services")
@@ -176,22 +196,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions)
+        .build()?;
 
     // ── Part 3: Invoke the agent ──
     println!("  🤖 Agent: language_services");

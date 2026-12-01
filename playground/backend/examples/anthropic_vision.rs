@@ -46,8 +46,7 @@ async fn main() -> anyhow::Result<()> {
         std::env::var("ANTHROPIC_API_KEY").expect("Set ANTHROPIC_API_KEY in your .env file");
 
     let model = Arc::new(AnthropicClient::new(
-        AnthropicConfig::new(&api_key, "claude-sonnet-4-20250514")
-            .with_max_tokens(1024),
+        AnthropicConfig::new(&api_key, "claude-sonnet-4-20250514").with_max_tokens(1024),
     )?);
 
     let agent = Arc::new(
@@ -75,27 +74,17 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions)
+        .build()?;
 
     println!("=== Anthropic Vision Agent — Image Analysis ===\n");
 
     // Send an image URL + text prompt as a multi-part message
-    let image_url = "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/Cat03.jpg/1200px-Cat03.jpg";
+    let image_url =
+        "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/Cat03.jpg/1200px-Cat03.jpg";
     println!("🖼️  Analyzing image: {}\n", image_url);
 
     let message = Content {
@@ -104,9 +93,11 @@ async fn main() -> anyhow::Result<()> {
             Part::FileData {
                 mime_type: "image/jpeg".to_string(),
                 file_uri: image_url.to_string(),
+                annotations: None,
             },
             Part::Text {
-                text: "Analyze this image. Log each observation using the tool, then summarize.".to_string(),
+                text: "Analyze this image. Log each observation using the tool, then summarize."
+                    .to_string(),
             },
         ],
     };

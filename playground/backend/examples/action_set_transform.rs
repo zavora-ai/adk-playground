@@ -1,5 +1,6 @@
 use adk_rust::graph::{AgentNode, ExecutionConfig};
-use adk_rust::graph::{NodeOutput, StateGraph, END, START};
+use adk_rust::graph::{END, NodeOutput, START, StateGraph};
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use serde_json::json;
 use std::collections::HashMap;
@@ -18,8 +19,11 @@ use std::sync::Arc;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     println!("=== Action + Agent: Data Enrichment Pipeline ===\n");
 
@@ -38,10 +42,22 @@ async fn main() -> anyhow::Result<()> {
 
     let writer_node = AgentNode::new(writer)
         .with_input_mapper(|state| {
-            let name = state.get("name").and_then(|v| v.as_str()).unwrap_or("Customer");
-            let company = state.get("company").and_then(|v| v.as_str()).unwrap_or("their company");
-            let tier = state.get("tier").and_then(|v| v.as_str()).unwrap_or("standard");
-            let usage = state.get("usage_level").and_then(|v| v.as_str()).unwrap_or("moderate");
+            let name = state
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Customer");
+            let company = state
+                .get("company")
+                .and_then(|v| v.as_str())
+                .unwrap_or("their company");
+            let tier = state
+                .get("tier")
+                .and_then(|v| v.as_str())
+                .unwrap_or("standard");
+            let usage = state
+                .get("usage_level")
+                .and_then(|v| v.as_str())
+                .unwrap_or("moderate");
 
             Content::new("user").with_text(&format!(
                 "Write outreach for: {} at {} (plan: {}, usage: {})",
@@ -66,7 +82,12 @@ async fn main() -> anyhow::Result<()> {
         });
 
     let graph = StateGraph::with_channels(&[
-        "raw_data", "name", "company", "tier", "usage_level", "outreach_message",
+        "raw_data",
+        "name",
+        "company",
+        "tier",
+        "usage_level",
+        "outreach_message",
     ])
     // Step 1: SET — Extract and store fields from raw data
     .add_node_fn("set_fields", |ctx| async move {
@@ -76,17 +97,20 @@ async fn main() -> anyhow::Result<()> {
         let plan = raw["plan"].as_str().unwrap_or("free").to_string();
         let api_calls = raw["api_calls_30d"].as_u64().unwrap_or(0);
 
-        println!("  📦 SET: Extracted {} at {} (plan: {})", name, company, plan);
+        println!(
+            "  📦 SET: Extracted {} at {} (plan: {})",
+            name, company, plan
+        );
 
         Ok(NodeOutput::new()
             .with_update("name", json!(name))
             .with_update("company", json!(company))
-            .with_update("tier", json!(plan)))
+            .with_update("tier", json!(plan))
+            .with_update("api_calls", json!(api_calls)))
     })
     // Step 2: TRANSFORM — Classify usage level from raw numbers
     .add_node_fn("classify_usage", |ctx| async move {
-        let raw = ctx.get("raw_data").cloned().unwrap_or(json!({}));
-        let api_calls = raw["api_calls_30d"].as_u64().unwrap_or(0);
+        let api_calls = ctx.get("api_calls").and_then(|v| v.as_u64()).unwrap_or(0);
         let tier = ctx.get("tier").and_then(|v| v.as_str()).unwrap_or("free");
 
         let usage_level = match (tier, api_calls) {
@@ -96,7 +120,10 @@ async fn main() -> anyhow::Result<()> {
             _ => "light",
         };
 
-        println!("  🔄 TRANSFORM: {} API calls → usage_level={}", api_calls, usage_level);
+        println!(
+            "  🔄 TRANSFORM: {} API calls → usage_level={}",
+            api_calls, usage_level
+        );
 
         Ok(NodeOutput::new().with_update("usage_level", json!(usage_level)))
     })
@@ -111,24 +138,44 @@ async fn main() -> anyhow::Result<()> {
 
     // Run with sample customer data
     let mut input = HashMap::new();
-    input.insert("raw_data".to_string(), json!({
-        "name": "Sarah Chen",
-        "company": "DataFlow Inc",
-        "plan": "enterprise",
-        "api_calls_30d": 15420,
-        "signup_date": "2024-06-15"
-    }));
+    input.insert(
+        "raw_data".to_string(),
+        json!({
+            "name": "Sarah Chen",
+            "company": "DataFlow Inc",
+            "plan": "enterprise",
+            "api_calls_30d": 15420,
+            "signup_date": "2024-06-15"
+        }),
+    );
 
-    let result = graph.invoke(input, ExecutionConfig::new("enrich-1")).await?;
+    let result = graph
+        .invoke(input, ExecutionConfig::new("enrich-1"))
+        .await?;
 
     println!("\n=== Pipeline Result ===");
-    println!("Customer: {} at {}", 
+    println!(
+        "Customer: {} at {}",
         result.get("name").and_then(|v| v.as_str()).unwrap_or("?"),
-        result.get("company").and_then(|v| v.as_str()).unwrap_or("?"));
-    println!("Tier: {} | Usage: {}",
+        result
+            .get("company")
+            .and_then(|v| v.as_str())
+            .unwrap_or("?")
+    );
+    println!(
+        "Tier: {} | Usage: {}",
         result.get("tier").and_then(|v| v.as_str()).unwrap_or("?"),
-        result.get("usage_level").and_then(|v| v.as_str()).unwrap_or("?"));
-    println!("Message: {}", 
-        result.get("outreach_message").and_then(|v| v.as_str()).unwrap_or("No message"));
+        result
+            .get("usage_level")
+            .and_then(|v| v.as_str())
+            .unwrap_or("?")
+    );
+    println!(
+        "Message: {}",
+        result
+            .get("outreach_message")
+            .and_then(|v| v.as_str())
+            .unwrap_or("No message")
+    );
     Ok(())
 }

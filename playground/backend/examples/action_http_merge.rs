@@ -10,7 +10,6 @@ use std::collections::HashMap;
 //   3. Wait — pause execution (fixed delay, condition polling)
 //   4. Error handling — retry, fallback, and stop modes
 
-const THIN: &str = "────────────────────────────────────────────────────────";
 const THICK: &str = "════════════════════════════════════════════════════════";
 
 fn main() -> anyhow::Result<()> {
@@ -48,7 +47,10 @@ fn main() -> anyhow::Result<()> {
     println!("  │  Auth: Bearer (token from secrets)");
     println!("  │  Headers: {} custom", http_get.headers.len());
     if let Some(rl) = &http_get.rate_limit {
-        println!("  │  Rate limit: {} req / {}ms", rl.max_requests, rl.window_ms);
+        println!(
+            "  │  Rate limit: {} req / {}ms",
+            rl.max_requests, rl.window_ms
+        );
     }
     println!("  │  Retry: {:?}", http_get.standard.error_handling.mode);
     println!("  └─ ✅ GET request configured\n");
@@ -79,7 +81,11 @@ fn main() -> anyhow::Result<()> {
         rate_limit: None,
     };
 
-    println!("  │  {} {}", format!("{:?}", http_post.method), http_post.url);
+    println!(
+        "  │  {} {}",
+        format!("{:?}", http_post.method),
+        http_post.url
+    );
     println!("  │  Auth: API Key header");
     if let HttpBody::Json { data } = &http_post.body {
         println!("  │  Body: {}", serde_json::to_string(data)?);
@@ -101,7 +107,10 @@ fn main() -> anyhow::Result<()> {
     };
 
     println!("  │  Mode: {:?} — wait for all branches", merge.mode);
-    println!("  │  Strategy: {:?} — collect into array", merge.combine_strategy);
+    println!(
+        "  │  Strategy: {:?} — collect into array",
+        merge.combine_strategy
+    );
     if let Some(t) = &merge.timeout {
         println!("  │  Timeout: {}ms → {}", t.timeout_ms, t.on_timeout);
     }
@@ -124,7 +133,11 @@ fn main() -> anyhow::Result<()> {
         .iter()
         .filter_map(|r| r["results"].as_i64())
         .sum();
-    println!("  │  → Merged: {} total results from {} branches", total, branch_results.len());
+    println!(
+        "  │  → Merged: {} total results from {} branches",
+        total,
+        branch_results.len()
+    );
     println!("  └─ ✅ All branches merged\n");
 
     // ── 4. Wait Node — delay execution ──
@@ -159,8 +172,10 @@ fn main() -> anyhow::Result<()> {
         println!("  │  Fixed: {}{}", f.duration, f.unit);
     }
     if let Some(c) = &wait_condition.condition {
-        println!("  │  Poll: \"{}\" every {}ms (max {}ms)",
-            c.condition, c.interval_ms, c.max_wait_ms);
+        println!(
+            "  │  Poll: \"{}\" every {}ms (max {}ms)",
+            c.condition, c.interval_ms, c.max_wait_ms
+        );
     }
     println!("  └─ ✅ Wait nodes configured\n");
 
@@ -168,30 +183,42 @@ fn main() -> anyhow::Result<()> {
     println!("  ┌─ 5. ERROR HANDLING — Retry, fallback, stop");
 
     let modes = [
-        ("Stop", ErrorHandling {
-            mode: ErrorMode::Stop,
-            retry_count: None,
-            retry_delay: None,
-            fallback_value: None,
-        }),
-        ("Retry", ErrorHandling {
-            mode: ErrorMode::Retry,
-            retry_count: Some(3),
-            retry_delay: Some(1000),
-            fallback_value: None,
-        }),
-        ("Fallback", ErrorHandling {
-            mode: ErrorMode::Fallback,
-            retry_count: None,
-            retry_delay: None,
-            fallback_value: Some(json!({"status": "default", "data": []})),
-        }),
-        ("Continue", ErrorHandling {
-            mode: ErrorMode::Continue,
-            retry_count: None,
-            retry_delay: None,
-            fallback_value: None,
-        }),
+        (
+            "Stop",
+            ErrorHandling {
+                mode: ErrorMode::Stop,
+                retry_count: None,
+                retry_delay: None,
+                fallback_value: None,
+            },
+        ),
+        (
+            "Retry",
+            ErrorHandling {
+                mode: ErrorMode::Retry,
+                retry_count: Some(3),
+                retry_delay: Some(1000),
+                fallback_value: None,
+            },
+        ),
+        (
+            "Fallback",
+            ErrorHandling {
+                mode: ErrorMode::Fallback,
+                retry_count: None,
+                retry_delay: None,
+                fallback_value: Some(json!({"status": "default", "data": []})),
+            },
+        ),
+        (
+            "Continue",
+            ErrorHandling {
+                mode: ErrorMode::Continue,
+                retry_count: None,
+                retry_delay: None,
+                fallback_value: None,
+            },
+        ),
     ];
 
     for (label, eh) in &modes {
@@ -204,7 +231,10 @@ fn main() -> anyhow::Result<()> {
             ),
             ErrorMode::Fallback => format!(
                 "use default: {}",
-                eh.fallback_value.as_ref().map(|v| v.to_string()).unwrap_or_default()
+                eh.fallback_value
+                    .as_ref()
+                    .map(|v| v.to_string())
+                    .unwrap_or_default()
             ),
             ErrorMode::Continue => "skip error, continue workflow".into(),
         };

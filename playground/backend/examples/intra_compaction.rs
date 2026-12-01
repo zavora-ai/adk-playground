@@ -16,7 +16,7 @@
 //!
 //! ## Prerequisites
 //!
-//! - `GOOGLE_API_KEY` environment variable set (for the Gemini LLM provider)
+//! - `OPENAI_API_KEY` environment variable set (for the OpenAI LLM provider)
 //!
 //! ## Run
 //!
@@ -30,7 +30,7 @@ use std::sync::Arc;
 use adk_agent::LlmAgentBuilder;
 use adk_core::intra_compaction::estimate_tokens;
 use adk_core::{Content, IntraCompactionConfig, Part, SessionId, UserId};
-use adk_model::GeminiModel;
+use adk_model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_runner::Runner;
 use adk_session::{CreateRequest, InMemorySessionService, SessionService};
 use futures::StreamExt;
@@ -64,13 +64,14 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     println!("╔══════════════════════════════════════════╗");
     println!("║  Intra-Compaction — ADK-Rust v0.8.0      ║");
     println!("╚══════════════════════════════════════════╝\n");
 
-    let api_key = require_env("GOOGLE_API_KEY")?;
+    let api_key = require_env("OPENAI_API_KEY")?;
 
     // -----------------------------------------------------------------------
     // Step 1: Configure intra-compaction with a low threshold
@@ -79,11 +80,16 @@ async fn main() -> anyhow::Result<()> {
     // In production you would use a higher threshold (e.g., 50_000–100_000).
     // We use a low value here so compaction triggers quickly during the demo.
 
-    let compaction_config =
-        IntraCompactionConfig { token_threshold: 2000, overlap_event_count: 3, chars_per_token: 4 };
+    let compaction_config = IntraCompactionConfig::at_tokens(2000).with_overlap_event_count(3);
 
     println!("--- Step 1: Compaction Configuration ---\n");
-    println!("  Token threshold:     {} tokens", compaction_config.token_threshold);
+    println!(
+        "  Token threshold:     {}",
+        compaction_config.token_threshold.map_or_else(
+            || "derived from the model's context window".to_string(),
+            |tokens| format!("{tokens} tokens"),
+        )
+    );
     println!(
         "  Overlap event count: {} events preserved after compaction",
         compaction_config.overlap_event_count
@@ -102,8 +108,11 @@ async fn main() -> anyhow::Result<()> {
 
     println!("\n--- Step 2: Create Agent and Summarizer ---\n");
 
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-2.0-flash")?);
-    println!("  ✓ Created Gemini model (gemini-2.0-flash)");
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
+    println!("  ✓ Created OpenAI model (gpt-5.6-luna)");
 
     // The LlmEventSummarizer reuses the BaseEventsSummarizer trait from adk-core.
     // It formats conversation events into a prompt and asks the LLM to summarize.
@@ -214,11 +223,18 @@ async fn main() -> anyhow::Result<()> {
         // Send the prompt through the runner
         let user_content = Content {
             role: "user".to_string(),
-            parts: vec![Part::Text { text: prompt.to_string() }],
+            parts: vec![Part::Text {
+                text: prompt.to_string(),
+            }],
         };
 
-        let mut stream =
-            runner.run(UserId::new("user")?, SessionId::new(session_id)?, user_content).await?;
+        let mut stream = runner
+            .run(
+                UserId::new("user")?,
+                SessionId::new(session_id)?,
+                user_content,
+            )
+            .await?;
 
         let mut response_text = String::new();
         while let Some(result) = stream.next().await {
@@ -277,7 +293,9 @@ async fn main() -> anyhow::Result<()> {
             );
             println!(
                 "  │    Preserved recent events (overlap): {}",
-                compaction_config.overlap_event_count.min(events_after.len())
+                compaction_config
+                    .overlap_event_count
+                    .min(events_after.len())
             );
         }
 
@@ -302,11 +320,18 @@ async fn main() -> anyhow::Result<()> {
 
     let followup_content = Content {
         role: "user".to_string(),
-        parts: vec![Part::Text { text: followup.to_string() }],
+        parts: vec![Part::Text {
+            text: followup.to_string(),
+        }],
     };
 
-    let mut stream =
-        runner.run(UserId::new("user")?, SessionId::new(session_id)?, followup_content).await?;
+    let mut stream = runner
+        .run(
+            UserId::new("user")?,
+            SessionId::new(session_id)?,
+            followup_content,
+        )
+        .await?;
 
     let mut followup_response = String::new();
     while let Some(result) = stream.next().await {

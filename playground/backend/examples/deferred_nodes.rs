@@ -14,7 +14,7 @@
 //!
 //! ## Prerequisites
 //!
-//! - `GOOGLE_API_KEY` environment variable set (for the Gemini LLM provider)
+//! - `OPENAI_API_KEY` environment variable set (for the OpenAI LLM provider)
 //!
 //! ## Run
 //!
@@ -88,7 +88,10 @@ pub struct FanInTracker {
 impl FanInTracker {
     /// Create a new tracker expecting results from the given paths.
     pub fn new(expected_paths: Vec<String>) -> Self {
-        Self { expected_paths, received: HashMap::new() }
+        Self {
+            expected_paths,
+            received: HashMap::new(),
+        }
     }
 
     /// Record a result from an upstream path.
@@ -98,7 +101,9 @@ impl FanInTracker {
 
     /// Check if all expected paths have reported results.
     pub fn is_complete(&self) -> bool {
-        self.expected_paths.iter().all(|p| self.received.contains_key(p))
+        self.expected_paths
+            .iter()
+            .all(|p| self.received.contains_key(p))
     }
 
     /// Apply the configured merge strategy to produce the final merged output.
@@ -289,7 +294,7 @@ fn require_env(name: &str) -> anyhow::Result<String> {
 fn classify_llm_error(err: &anyhow::Error) -> &'static str {
     let msg = err.to_string().to_lowercase();
     if msg.contains("401") || msg.contains("unauthorized") || msg.contains("invalid api key") {
-        "Authentication failed. Check that GOOGLE_API_KEY is valid and not expired."
+        "Authentication failed. Check that OPENAI_API_KEY is valid and not expired."
     } else if msg.contains("429") || msg.contains("rate limit") || msg.contains("quota") {
         "Rate limited. Wait a moment and try again, or check your API quota."
     } else if msg.contains("token") || msg.contains("context length") {
@@ -311,13 +316,14 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     println!("╔══════════════════════════════════════════╗");
     println!("║  Deferred Nodes — ADK-Rust v0.8.0        ║");
     println!("╚══════════════════════════════════════════╝\n");
 
-    let api_key = require_env("GOOGLE_API_KEY")?;
+    let api_key = require_env("OPENAI_API_KEY")?;
 
     // -----------------------------------------------------------------------
     // Step 1: Configure parallel research branches
@@ -352,7 +358,11 @@ async fn main() -> anyhow::Result<()> {
     let (collect_result, collect_elapsed, collect_paths) =
         execute_deferred_node(&collect_config, &branch_delays).await;
 
-    println!("  ✓ All {} paths completed in {:?}", collect_paths.len(), collect_elapsed);
+    println!(
+        "  ✓ All {} paths completed in {:?}",
+        collect_paths.len(),
+        collect_elapsed
+    );
     println!("  ✓ Completed paths: {:?}", collect_paths);
     println!("  ✓ Merge strategy: {}", collect_config.merge_strategy);
     println!(
@@ -376,8 +386,10 @@ async fn main() -> anyhow::Result<()> {
     println!("\n--- Step 3: MergeStrategy::MergeMap ---\n");
     println!("  → Merging upstream state maps into a single map");
 
-    let merge_config =
-        DeferredNodeConfig { merge_strategy: MergeStrategy::MergeMap, fan_in_timeout: None };
+    let merge_config = DeferredNodeConfig {
+        merge_strategy: MergeStrategy::MergeMap,
+        fan_in_timeout: None,
+    };
 
     let branch_delays = vec![
         ("history", Duration::from_millis(500)),
@@ -388,7 +400,11 @@ async fn main() -> anyhow::Result<()> {
     let (merge_result, merge_elapsed, merge_paths) =
         execute_deferred_node(&merge_config, &branch_delays).await;
 
-    println!("  ✓ All {} paths completed in {:?}", merge_paths.len(), merge_elapsed);
+    println!(
+        "  ✓ All {} paths completed in {:?}",
+        merge_paths.len(),
+        merge_elapsed
+    );
     println!("  ✓ Merge strategy: {}", merge_config.merge_strategy);
 
     if let Some(obj) = merge_result.as_object() {
@@ -439,7 +455,10 @@ async fn main() -> anyhow::Result<()> {
         execute_deferred_node(&timeout_config, &branch_delays_with_slow).await;
 
     println!("  ✓ Deferred node completed in {:?}", timeout_elapsed);
-    println!("  ✓ Paths that completed before timeout: {:?}", timeout_paths);
+    println!(
+        "  ✓ Paths that completed before timeout: {:?}",
+        timeout_paths
+    );
     println!(
         "  → Partial result: Array with {} elements (out of 3 expected)",
         timeout_result.as_array().map_or(0, |a| a.len())
@@ -456,8 +475,11 @@ async fn main() -> anyhow::Result<()> {
 
     // Check which paths were missed
     let all_expected = ["history", "technology", "economics"];
-    let missed: Vec<&str> =
-        all_expected.iter().filter(|p| !timeout_paths.contains(&p.to_string())).copied().collect();
+    let missed: Vec<&str> = all_expected
+        .iter()
+        .filter(|p| !timeout_paths.contains(&p.to_string()))
+        .copied()
+        .collect();
     if !missed.is_empty() {
         println!("  ⚠ Paths excluded due to timeout: {:?}", missed);
     }
@@ -623,8 +645,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_execute_deferred_node_collect_all_complete() {
-        let config =
-            DeferredNodeConfig { merge_strategy: MergeStrategy::Collect, fan_in_timeout: None };
+        let config = DeferredNodeConfig {
+            merge_strategy: MergeStrategy::Collect,
+            fan_in_timeout: None,
+        };
         let delays = vec![
             ("history", Duration::from_millis(50)),
             ("technology", Duration::from_millis(100)),

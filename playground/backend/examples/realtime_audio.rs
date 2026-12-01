@@ -8,9 +8,7 @@
 //
 // Requires: OPENAI_API_KEY
 
-use adk_realtime::{
-    openai::OpenAIRealtimeModel, RealtimeConfig, RealtimeModel, RealtimeSessionExt, ServerEvent,
-};
+use adk_realtime::{RealtimeConfig, RealtimeModel, ServerEvent, openai::OpenAIRealtimeModel};
 use base64::Engine;
 
 #[tokio::main]

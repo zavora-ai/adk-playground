@@ -7,10 +7,11 @@
 //! # Running
 //!
 //! ```bash
-//! export GOOGLE_API_KEY=your-key
+//! export OPENAI_API_KEY=your-key
 //! cargo run --manifest-path examples/skills_multilingual/Cargo.toml
 //! ```
 
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use adk_skill::{
     SelectionPolicy, SkillIndex, apply_skill_injection, load_skill_index, select_skills,
@@ -30,20 +31,38 @@ async fn main() -> anyhow::Result<()> {
     let skills_root = std::env::current_dir()?.join("examples/skills_multilingual");
     let index = load_skill_index(&skills_root)?;
 
-    println!("📚 Loaded {} skills from {}", index.len(), skills_root.display());
+    println!(
+        "📚 Loaded {} skills from {}",
+        index.len(),
+        skills_root.display()
+    );
     println!();
     for skill in index.skills() {
         println!("   • {} — {}", skill.name, skill.description);
     }
     println!();
 
-    let policy = SelectionPolicy { top_k: 3, min_score: 0.1, ..SelectionPolicy::default() };
+    let policy = SelectionPolicy {
+        top_k: 3,
+        min_score: 0.1,
+        ..SelectionPolicy::default()
+    };
 
     // ─── Scenario 1: Chinese query → Database skill ─────────────────────
-    demonstrate_query(&index, &policy, "查询数据库中最近一周的订单性能", "Chinese database query");
+    demonstrate_query(
+        &index,
+        &policy,
+        "查询数据库中最近一周的订单性能",
+        "Chinese database query",
+    );
 
     // ─── Scenario 2: Chinese query → Desktop control skill ──────────────
-    demonstrate_query(&index, &policy, "截图看看屏幕上有什么应用在运行", "Chinese desktop query");
+    demonstrate_query(
+        &index,
+        &policy,
+        "截图看看屏幕上有什么应用在运行",
+        "Chinese desktop query",
+    );
 
     // ─── Scenario 3: Russian query → Document search skill ──────────────
     demonstrate_query(
@@ -91,13 +110,13 @@ async fn main() -> anyhow::Result<()> {
     println!("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
     println!();
 
-    let api_key = std::env::var("GOOGLE_API_KEY")
+    let api_key = std::env::var("OPENAI_API_KEY")
         .or_else(|_| std::env::var("OPENAI_API_KEY"))
         .unwrap_or_default();
 
     if api_key.is_empty() {
         println!("  ⚠️  No API key set — skipping live agent demo.");
-        println!("     Set GOOGLE_API_KEY or OPENAI_API_KEY to run this scenario.");
+        println!("     Set OPENAI_API_KEY or OPENAI_API_KEY to run this scenario.");
     } else {
         run_agent_with_skill(&index, &api_key).await?;
     }
@@ -143,7 +162,7 @@ fn demonstrate_query(index: &SkillIndex, policy: &SelectionPolicy, query: &str, 
 }
 
 async fn run_agent_with_skill(index: &SkillIndex, api_key: &str) -> anyhow::Result<()> {
-    let model = GeminiModel::new(api_key, "gemini-2.5-flash")?;
+    let model = OpenAIResponsesClient::new(OpenAIResponsesConfig::new(api_key, "gpt-5.6-luna"))?;
 
     // Build the agent with skill injection
     let agent = LlmAgentBuilder::new("multilingual-assistant")
@@ -157,13 +176,20 @@ async fn run_agent_with_skill(index: &SkillIndex, api_key: &str) -> anyhow::Resu
 
     // Simulate a Chinese database query with skill injection
     let query = "分析 orders 表最近7天的查询性能，找出慢查询";
-    let policy = SelectionPolicy { top_k: 1, min_score: 0.1, ..SelectionPolicy::default() };
+    let policy = SelectionPolicy {
+        top_k: 1,
+        min_score: 0.1,
+        ..SelectionPolicy::default()
+    };
 
     let mut content = Content::new("user").with_text(query);
     let injected = apply_skill_injection(&mut content, index, &policy, 2000);
 
     if let Some(m) = &injected {
-        println!("  📝 Selected skill: {} (score: {:.2})", m.skill.name, m.score);
+        println!(
+            "  📝 Selected skill: {} (score: {:.2})",
+            m.skill.name, m.score
+        );
         println!("  🔧 Available tools: {:?}", m.skill.allowed_tools);
         println!();
     }

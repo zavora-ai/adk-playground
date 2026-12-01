@@ -14,7 +14,7 @@
 //!
 //! ## Prerequisites
 //!
-//! - `GOOGLE_API_KEY` environment variable set (for the Gemini LLM provider)
+//! - `OPENAI_API_KEY` environment variable set (for the OpenAI LLM provider)
 //!
 //! ## Run
 //!
@@ -56,7 +56,7 @@ fn require_env(name: &str) -> anyhow::Result<String> {
 fn classify_llm_error(err: &anyhow::Error) -> &'static str {
     let msg = err.to_string().to_lowercase();
     if msg.contains("401") || msg.contains("unauthorized") || msg.contains("invalid api key") {
-        "Authentication failed. Check that GOOGLE_API_KEY is valid and not expired."
+        "Authentication failed. Check that OPENAI_API_KEY is valid and not expired."
     } else if msg.contains("429") || msg.contains("rate limit") || msg.contains("quota") {
         "Rate limited. Wait a moment and try again, or check your API quota."
     } else if msg.contains("token") || msg.contains("context length") {
@@ -184,12 +184,7 @@ impl ConcurrencyLimiter {
     ///
     /// Under `Queue` policy, waits for a permit. Under `Fail` policy,
     /// returns an error immediately if no permit is available.
-    async fn execute<F, T>(
-        &self,
-        tool_name: &str,
-        call_id: usize,
-        func: F,
-    ) -> Result<T, String>
+    async fn execute<F, T>(&self, tool_name: &str, call_id: usize, func: F) -> Result<T, String>
     where
         F: std::future::Future<Output = T>,
     {
@@ -265,12 +260,13 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     print_banner("Tool Concurrency");
 
-    let api_key = require_env("GOOGLE_API_KEY")?;
-    print_success(&format!("GOOGLE_API_KEY loaded ({} chars)", api_key.len()));
+    let api_key = require_env("OPENAI_API_KEY")?;
+    print_success(&format!("OPENAI_API_KEY loaded ({} chars)", api_key.len()));
     println!();
 
     // -----------------------------------------------------------------------
@@ -287,7 +283,7 @@ async fn main() -> anyhow::Result<()> {
             ]),
             backpressure: BackpressurePolicy::Queue,
         },
-        model: "gemini-2.5-flash".to_string(),
+        model: "gemini-3.7-flash".to_string(),
     };
 
     print_success("RunConfig created with tool_concurrency_overrides:");
@@ -378,11 +374,7 @@ async fn main() -> anyhow::Result<()> {
         .map(|(i, expr)| {
             let limiter = &queue_limiter;
             let expr = *expr;
-            async move {
-                limiter
-                    .execute("calculator", i + 1, calculator(expr))
-                    .await
-            }
+            async move { limiter.execute("calculator", i + 1, calculator(expr)).await }
         })
         .collect();
 
@@ -492,9 +484,7 @@ async fn main() -> anyhow::Result<()> {
             "Queue policy: 8 calculator calls with limit=8 took {:.4}s (all concurrent)",
             calc_elapsed.as_secs_f64()
         ),
-        &format!(
-            "Fail policy: {succeeded} calls succeeded, {rejected} rejected immediately"
-        ),
+        &format!("Fail policy: {succeeded} calls succeeded, {rejected} rejected immediately"),
         "Per-tool limits let you throttle expensive tools without blocking cheap ones.",
         "Queue policy ensures all calls eventually complete (higher latency).",
         "Fail policy provides fast feedback when system is overloaded.",
@@ -637,7 +627,10 @@ mod tests {
             .execute("test_tool", 2, async { "should_not_run" })
             .await;
 
-        assert!(result.is_err(), "Excess call should be rejected under Fail policy");
+        assert!(
+            result.is_err(),
+            "Excess call should be rejected under Fail policy"
+        );
         assert!(
             result.unwrap_err().contains("Concurrency limit exceeded"),
             "Error should mention concurrency limit"
@@ -653,7 +646,10 @@ mod tests {
         let result = web_scraper("https://test.com").await;
         let elapsed = start.elapsed();
 
-        assert!(elapsed >= Duration::from_secs(2), "web_scraper should take at least 2s");
+        assert!(
+            elapsed >= Duration::from_secs(2),
+            "web_scraper should take at least 2s"
+        );
         assert!(result.contains("https://test.com"));
     }
 
@@ -663,7 +659,10 @@ mod tests {
         let result = calculator("2 + 2").await;
         let elapsed = start.elapsed();
 
-        assert!(elapsed < Duration::from_millis(10), "calculator should be near-instant");
+        assert!(
+            elapsed < Duration::from_millis(10),
+            "calculator should be near-instant"
+        );
         assert_eq!(result, "2 + 2 = 4");
     }
 

@@ -63,8 +63,7 @@ async fn main() -> anyhow::Result<()> {
         std::env::var("ANTHROPIC_API_KEY").expect("Set ANTHROPIC_API_KEY in your .env file");
 
     let model = Arc::new(AnthropicClient::new(
-        AnthropicConfig::new(&api_key, "claude-sonnet-4-20250514")
-            .with_max_tokens(1024),
+        AnthropicConfig::new(&api_key, "claude-sonnet-4-20250514").with_max_tokens(1024),
     )?);
 
     let agent = Arc::new(
@@ -92,22 +91,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions)
+        .build()?;
 
     println!("=== Anthropic Structured Output — Contact Extraction ===\n");
 
@@ -130,7 +118,10 @@ async fn main() -> anyhow::Result<()> {
 
     for (label, email_text) in &emails {
         println!("── {} ──\n", label);
-        println!("📧 Input: \"{}\"\n", &email_text[..email_text.len().min(80)]);
+        println!(
+            "📧 Input: \"{}\"\n",
+            &email_text[..email_text.len().min(80)]
+        );
 
         let message = Content::new("user").with_text(format!(
             "Extract contact information from this email:\n\n{}",

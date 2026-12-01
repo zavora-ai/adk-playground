@@ -62,7 +62,6 @@ Components: Data Plane (sidecar proxies), Control Plane (configuration).
 Technologies: Istio, Linkerd, Consul Connect, AWS App Mesh.
 "#;
 
-
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
@@ -100,22 +99,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions)
+        .build()?;
 
     println!("=== Anthropic Prompt Caching — Multi-Turn Agent ===");
     println!("System prompt: ~2K chars of architecture reference material");
@@ -137,9 +125,15 @@ async fn main() -> anyhow::Result<()> {
         }
         if let Some(usage) = &event.llm_response.usage_metadata {
             if usage.total_token_count > 0 {
-                println!("\n\n📊 Turn 1 tokens — input: {}, output: {}", usage.prompt_token_count, usage.candidates_token_count);
+                println!(
+                    "\n\n📊 Turn 1 tokens — input: {}, output: {}",
+                    usage.prompt_token_count, usage.candidates_token_count
+                );
                 if let Some(cache_create) = usage.cache_creation_input_token_count {
-                    println!("   cache_creation: {} ← system prompt cached (25% surcharge)", cache_create);
+                    println!(
+                        "   cache_creation: {} ← system prompt cached (25% surcharge)",
+                        cache_create
+                    );
                 }
                 if let Some(cache_read) = usage.cache_read_input_token_count {
                     println!("   cache_read: {}", cache_read);
@@ -164,9 +158,15 @@ async fn main() -> anyhow::Result<()> {
         }
         if let Some(usage) = &event.llm_response.usage_metadata {
             if usage.total_token_count > 0 {
-                println!("\n\n📊 Turn 2 tokens — input: {}, output: {}", usage.prompt_token_count, usage.candidates_token_count);
+                println!(
+                    "\n\n📊 Turn 2 tokens — input: {}, output: {}",
+                    usage.prompt_token_count, usage.candidates_token_count
+                );
                 if let Some(cache_read) = usage.cache_read_input_token_count {
-                    println!("   cache_read: {} ← 90% cheaper! System prompt served from cache", cache_read);
+                    println!(
+                        "   cache_read: {} ← 90% cheaper! System prompt served from cache",
+                        cache_read
+                    );
                 }
                 if let Some(cache_create) = usage.cache_creation_input_token_count {
                     println!("   cache_creation: {}", cache_create);

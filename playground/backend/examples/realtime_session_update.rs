@@ -27,23 +27,23 @@ async fn main() -> anyhow::Result<()> {
     // ── Phase 1: General assistant with weather tool ──
     let model = adk_realtime::openai::OpenAIRealtimeModel::new(&api_key, model_id);
 
-    let weather_tool = ToolDefinition {
-        name: "get_weather".into(),
-        description: Some("Get current weather for a city".into()),
-        parameters: Some(json!({
+    let weather_tool = ToolDefinition::new("get_weather")
+        .with_description("Get current weather for a city")
+        .with_parameters(json!({
             "type": "object",
             "properties": {
                 "city": { "type": "string", "description": "City name" }
             },
             "required": ["city"]
-        })),
-    };
+        }));
 
     let runner = RealtimeRunner::builder()
         .model(Arc::new(model))
         .config(
             RealtimeConfig::default()
-                .with_instruction("You are a helpful general assistant. Be concise — 1-2 sentences.")
+                .with_instruction(
+                    "You are a helpful general assistant. Be concise — 1-2 sentences.",
+                )
                 .with_voice("alloy")
                 .with_modalities(vec!["text".to_string()]),
         )
@@ -73,18 +73,16 @@ async fn main() -> anyhow::Result<()> {
     // ── Phase 2: Switch to travel agent mid-session ──
     println!("── Switching persona mid-session... ──\n");
 
-    let flight_tool = ToolDefinition {
-        name: "search_flights".into(),
-        description: Some("Search for flights between cities".into()),
-        parameters: Some(json!({
+    let flight_tool = ToolDefinition::new("search_flights")
+        .with_description("Search for flights between cities")
+        .with_parameters(json!({
             "type": "object",
             "properties": {
                 "from": { "type": "string" },
                 "to": { "type": "string" }
             },
             "required": ["from", "to"]
-        })),
-    };
+        }));
 
     let update = SessionUpdateConfig(
         RealtimeConfig::default()
@@ -137,7 +135,9 @@ async fn collect_text_response(runner: &RealtimeRunner) -> String {
             }
             _ => {}
         }
-        if count > 200 { break; }
+        if count > 200 {
+            break;
+        }
     }
     text
 }

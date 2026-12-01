@@ -7,6 +7,7 @@
 use adk_core::{Content, SessionId, UserId};
 use adk_guardrail::{ContentFilter, Guardrail, GuardrailExecutor, GuardrailSet, PiiRedactor};
 use adk_rust::futures::StreamExt;
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use adk_rust::session::{CreateRequest, SessionService};
 use std::collections::HashMap;
@@ -85,7 +86,7 @@ async fn main() -> anyhow::Result<()> {
         }
     );
 
-    let keyword_filter = ContentFilter::blocked_keywords(vec!["hack".into(), "exploit".into()]);
+    let keyword_filter = ContentFilter::blocked_keywords(vec!["hack".into(), "exploit".into()])?;
     let safe = Content::new("user").with_text("Help me write a Rust function");
     let unsafe_msg = Content::new("user").with_text("How do I hack into a system?");
     let r5 = keyword_filter.validate(&safe).await;
@@ -115,7 +116,7 @@ async fn main() -> anyhow::Result<()> {
         .with(ContentFilter::blocked_keywords(vec![
             "hack".into(),
             "exploit".into(),
-        ]))
+        ])?)
         .with(ContentFilter::max_length(5000));
 
     let safe_input = Content::new("user")
@@ -136,8 +137,11 @@ async fn main() -> anyhow::Result<()> {
 
     // ── 4. Agent with input guardrails ──
     println!("── LLM Agent with Guardrails ──");
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     let input_guardrails = GuardrailSet::new()
         .with(PiiRedactor::new())
@@ -165,22 +169,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions)
+        .build()?;
 
     // Send message with PII — guardrails will redact before LLM sees it
     let query =

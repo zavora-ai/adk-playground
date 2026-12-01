@@ -1,3 +1,4 @@
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use adk_rust::server::A2aServer;
 use std::sync::Arc;
@@ -7,12 +8,13 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     dotenvy::dotenv().ok();
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .init();
+        .try_init()
+        .ok();
 
-    let api_key = std::env::var("GOOGLE_API_KEY")
-        .expect("GOOGLE_API_KEY must be set in .env or environment");
+    let api_key =
+        std::env::var("OPENAI_API_KEY").expect("OPENAI_API_KEY must be set in .env or environment");
 
-    let model = GeminiModel::new(api_key, "gemini-2.5-flash")?;
+    let model = OpenAIResponsesClient::new(OpenAIResponsesConfig::new(api_key, "gpt-5.6-luna"))?;
 
     let agent: Arc<dyn Agent> = Arc::new(
         LlmAgentBuilder::new("a2a-quickstart-agent")
@@ -38,7 +40,9 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     println!();
     println!("    curl -X POST http://localhost:8003/a2a \\");
     println!("      -H 'Content-Type: application/json' \\");
-    println!("      -d '{{\"jsonrpc\":\"2.0\",\"method\":\"message/send\",\"params\":{{\"message\":{{\"role\":\"user\",\"parts\":[{{\"kind\":\"text\",\"text\":\"Hello, what can you do?\"}}],\"messageId\":\"test-1\"}}}},\"id\":\"req-1\"}}'");
+    println!(
+        "      -d '{{\"jsonrpc\":\"2.0\",\"method\":\"message/send\",\"params\":{{\"message\":{{\"role\":\"user\",\"parts\":[{{\"kind\":\"text\",\"text\":\"Hello, what can you do?\"}}],\"messageId\":\"test-1\"}}}},\"id\":\"req-1\"}}'"
+    );
 
     server.serve().await?;
     Ok(())

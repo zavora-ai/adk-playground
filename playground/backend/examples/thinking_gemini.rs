@@ -97,7 +97,7 @@ async fn main() -> anyhow::Result<()> {
     .with_parameters_schema::<ConvertArgs>();
 
     // Gemini 3.1 Flash Lite — thinking is built-in, no special config needed
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.5-flash-lite")?);
 
     let agent = Arc::new(
         LlmAgentBuilder::new("math_thinker")
@@ -122,22 +122,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions.clone(),
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions.clone())
+        .build()?;
 
     println!("## 💎 Gemini Thinking — Thought Signatures & Tool Reasoning\n");
 

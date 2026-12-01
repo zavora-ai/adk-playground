@@ -92,10 +92,7 @@ fn model_name() -> String {
     std::env::var("ANTHROPIC_MODEL").unwrap_or_else(|_| MODEL_NAME.to_string())
 }
 
-fn skip_known_anthropic_incompatibility(
-    error: &anyhow::Error,
-    tool_name: &str,
-) -> Option<String> {
+fn skip_known_anthropic_incompatibility(error: &anyhow::Error, tool_name: &str) -> Option<String> {
     let message = format!("{error:#}");
     if tool_name == "bash_20241022"
         && (message.contains("bash_20241022")
@@ -122,9 +119,17 @@ fn saw_function(summary: &StreamSummary, name: &str) -> bool {
 
 fn server_item_kind(value: &Value) -> String {
     if value.get("query").is_some() || value.get("input").is_some() {
-        value.get("name").and_then(Value::as_str).unwrap_or("server_tool_use").to_string()
+        value
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("server_tool_use")
+            .to_string()
     } else {
-        value.get("type").and_then(Value::as_str).unwrap_or("server_tool_result").to_string()
+        value
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("server_tool_result")
+            .to_string()
     }
 }
 
@@ -174,9 +179,14 @@ async fn build_runner(
     instruction: &str,
     tools: Vec<Arc<dyn Tool>>,
 ) -> anyhow::Result<Runner> {
-    let model = Arc::new(AnthropicClient::new(AnthropicConfig::new(api_key(), model_name()))?);
+    let model = Arc::new(AnthropicClient::new(AnthropicConfig::new(
+        api_key(),
+        model_name(),
+    ))?);
 
-    let mut builder = LlmAgentBuilder::new(agent_name).instruction(instruction).model(model);
+    let mut builder = LlmAgentBuilder::new(agent_name)
+        .instruction(instruction)
+        .model(model);
     for tool in tools {
         builder = builder.tool(tool);
     }
@@ -208,7 +218,9 @@ async fn run_turn(
                         println!("  → ServerToolCall: {kind}");
                         summary.server_tool_calls.push(kind);
                     }
-                    Part::ServerToolResponse { server_tool_response } => {
+                    Part::ServerToolResponse {
+                        server_tool_response,
+                    } => {
                         let kind = server_item_kind(server_tool_response);
                         println!(
                             "  ← ServerToolResponse: {kind} [{}B]",
@@ -220,7 +232,9 @@ async fn run_turn(
                         println!("  → FunctionCall: {name}({args})");
                         summary.function_calls.push(name.clone());
                     }
-                    Part::FunctionResponse { function_response, .. } => {
+                    Part::FunctionResponse {
+                        function_response, ..
+                    } => {
                         println!("  ← FunctionResponse: {}", function_response.response);
                         summary.function_responses += 1;
                     }
@@ -255,7 +269,10 @@ fn prepare_editor_fixture(label: &str) -> anyhow::Result<PathBuf> {
     let dir = temp_fixture_path(label);
     std::fs::create_dir_all(&dir)?;
     let file = dir.join("notes.txt");
-    std::fs::write(&file, "TODO: inspect this file\nTODO: replace this line\nstatus: pending\n")?;
+    std::fs::write(
+        &file,
+        "TODO: inspect this file\nTODO: replace this line\nstatus: pending\n",
+    )?;
     Ok(file)
 }
 
@@ -290,7 +307,10 @@ async fn test_web_search_plus_function_tool() -> anyhow::Result<ScenarioOutcome>
     .await?;
 
     assert!(
-        summary.server_tool_calls.iter().any(|kind| kind.contains("web_search")),
+        summary
+            .server_tool_calls
+            .iter()
+            .any(|kind| kind.contains("web_search")),
         "expected a web search server tool call"
     );
     Ok(ScenarioOutcome::Passed)
@@ -317,7 +337,10 @@ async fn run_bash_scenario(
     );
     let summary = run_turn(&runner, session_id, &prompt).await?;
 
-    assert!(saw_function(&summary, "bash"), "expected the bash tool to be called");
+    assert!(
+        saw_function(&summary, "bash"),
+        "expected the bash tool to be called"
+    );
     assert!(
         summary.function_responses > 0 || summary.saw_text,
         "expected bash output or final text"
@@ -372,7 +395,11 @@ async fn run_text_editor_scenario(
 }
 
 async fn test_bash_20241022_plus_function_tool() -> anyhow::Result<ScenarioOutcome> {
-    if std::env::var("ANTHROPIC_RUN_LEGACY_BASH_20241022").ok().as_deref() != Some("1") {
+    if std::env::var("ANTHROPIC_RUN_LEGACY_BASH_20241022")
+        .ok()
+        .as_deref()
+        != Some("1")
+    {
         return skipped(
             "bash_20241022 is legacy; set ANTHROPIC_RUN_LEGACY_BASH_20241022=1 to probe live compatibility",
         );
@@ -436,12 +463,24 @@ async fn main() -> anyhow::Result<()> {
     println!("Model: {}\n", model_name());
 
     let scenarios: Vec<(&str, ScenarioFn)> = vec![
-        ("Web search + function tool", || Box::pin(test_web_search_plus_function_tool())),
-        ("Bash 20241022 + function tool", || Box::pin(test_bash_20241022_plus_function_tool())),
-        ("Bash 20250124 + function tool", || Box::pin(test_bash_20250124_plus_function_tool())),
-        ("Text editor 20250124 multi-turn", || Box::pin(test_text_editor_20250124_multi_turn())),
-        ("Text editor 20250429 multi-turn", || Box::pin(test_text_editor_20250429_multi_turn())),
-        ("Text editor 20250728 multi-turn", || Box::pin(test_text_editor_20250728_multi_turn())),
+        ("Web search + function tool", || {
+            Box::pin(test_web_search_plus_function_tool())
+        }),
+        ("Bash 20241022 + function tool", || {
+            Box::pin(test_bash_20241022_plus_function_tool())
+        }),
+        ("Bash 20250124 + function tool", || {
+            Box::pin(test_bash_20250124_plus_function_tool())
+        }),
+        ("Text editor 20250124 multi-turn", || {
+            Box::pin(test_text_editor_20250124_multi_turn())
+        }),
+        ("Text editor 20250429 multi-turn", || {
+            Box::pin(test_text_editor_20250429_multi_turn())
+        }),
+        ("Text editor 20250728 multi-turn", || {
+            Box::pin(test_text_editor_20250728_multi_turn())
+        }),
     ];
 
     let mut passed_count = 0usize;

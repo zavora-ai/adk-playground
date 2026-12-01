@@ -53,7 +53,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let session = client
         .create_session(CreateSessionParams::new(&agent.id, &env.id))
         .await?;
-    eprintln!("✓ Session created: {} (status: {:?})", session.id, session.status);
+    eprintln!(
+        "✓ Session created: {} (status: {:?})",
+        session.id, session.status
+    );
 
     // 5. Open SSE stream BEFORE sending events (required by the API)
     let mut stream = client.stream_events(&session.id).await?;

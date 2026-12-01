@@ -1,4 +1,3 @@
-use adk_rust::prelude::*;
 use adk_rust::run;
 
 // ── Minimal Agent — v0.8 Lightweight Tier ──
@@ -27,7 +26,7 @@ async fn main() -> anyhow::Result<()> {
 
     // ── Part 1: Show what's available in minimal tier ──
     println!("── Part 1: Minimal Tier Components ──\n");
-    println!("  ✅ GeminiModel — Google's Gemini API");
+    println!("  ✅ OpenAIClient and OpenAIResponsesClient — Chat Completions and Responses");
     println!("  ✅ LlmAgentBuilder — build agents with instructions");
     println!("  ✅ Runner — execute agents with streaming");
     println!("  ✅ InMemorySessionService — ephemeral sessions");
@@ -42,7 +41,7 @@ async fn main() -> anyhow::Result<()> {
     // ── Part 2: The simplest possible agent — one function call ──
     println!("\n── Part 2: One-Liner Agent (adk::run) ──\n");
     println!("  Code: adk_rust::run(instructions, input).await?");
-    println!("  - Auto-detects GOOGLE_API_KEY from environment");
+    println!("  - Auto-detects OPENAI_API_KEY from environment");
     println!("  - Creates ephemeral session, runs agent, returns text\n");
 
     let response = run(
@@ -58,31 +57,46 @@ async fn main() -> anyhow::Result<()> {
     println!("\n── Part 3: Multiple Invocations ──\n");
 
     let questions = [
-        ("What does 'zero-cost abstractions' mean?", "zero-cost abstractions"),
+        (
+            "What does 'zero-cost abstractions' mean?",
+            "zero-cost abstractions",
+        ),
         ("Name one advantage of async/await.", "async/await"),
         ("What is a trait in Rust?", "traits"),
     ];
 
     for (q, topic) in &questions {
-        let answer = run(
-            "You are a Rust expert. Answer in one concise sentence.",
-            q,
-        )
-        .await?;
+        let answer = run("You are a Rust expert. Answer in one concise sentence.", q).await?;
         println!("  [{topic}] Q: {q}");
         println!("           A: {answer}\n");
     }
 
     // ── Part 4: Feature tier comparison ──
     println!("── Part 4: Feature Tier Comparison ──\n");
-    println!("  ┌─────────────┬──────────────────────────────────────────────────┬──────────────────────┐");
-    println!("  │ Tier        │ Includes                                         │ Use Case             │");
-    println!("  ├─────────────┼──────────────────────────────────────────────────┼──────────────────────┤");
-    println!("  │ minimal     │ Gemini, agents, runner, sessions                 │ Fast starter agents  │");
-    println!("  │ standard    │ + OpenAI, Anthropic, tools, memory, telemetry... │ Production deploy    │");
-    println!("  │ enterprise  │ + realtime, browser, RAG, payments, AWP          │ Full-featured prod   │");
-    println!("  │ full        │ + audio, code, sandbox                           │ Everything           │");
-    println!("  └─────────────┴──────────────────────────────────────────────────┴──────────────────────┘");
+    println!(
+        "  ┌─────────────┬──────────────────────────────────────────────────┬──────────────────────┐"
+    );
+    println!(
+        "  │ Tier        │ Includes                                         │ Use Case             │"
+    );
+    println!(
+        "  ├─────────────┼──────────────────────────────────────────────────┼──────────────────────┤"
+    );
+    println!(
+        "  │ minimal     │ Gemini, agents, runner, sessions                 │ Fast starter agents  │"
+    );
+    println!(
+        "  │ standard    │ + OpenAI, Anthropic, tools, memory, telemetry... │ Production deploy    │"
+    );
+    println!(
+        "  │ enterprise  │ + realtime, browser, RAG, payments, AWP          │ Full-featured prod   │"
+    );
+    println!(
+        "  │ full        │ + audio, code, sandbox                           │ Everything           │"
+    );
+    println!(
+        "  └─────────────┴──────────────────────────────────────────────────┴──────────────────────┘"
+    );
 
     println!("\n=== Key Features ===");
     println!("• adk_rust::run(instructions, input) — simplest possible agent");

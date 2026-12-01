@@ -46,7 +46,7 @@ use tracing_subscriber::EnvFilter;
 const APP_NAME: &str = "gemini-interactions-agent";
 const USER_ID: &str = "user";
 /// A model on the Interactions API allowlist (see the spec's target table).
-const MODEL_NAME: &str = "gemini-2.5-flash";
+const MODEL_NAME: &str = "gemini-3.7-flash";
 
 // ---------------------------------------------------------------------------
 // Environment helpers
@@ -122,7 +122,11 @@ async fn make_runner(agent: Arc<dyn Agent>, session_id: &str) -> anyhow::Result<
         })
         .await?;
 
-    Ok(Runner::builder().app_name(APP_NAME).agent(agent).session_service(sessions).build()?)
+    Ok(Runner::builder()
+        .app_name(APP_NAME)
+        .agent(agent)
+        .session_service(sessions)
+        .build()?)
 }
 
 /// Result of draining a single conversational turn.
@@ -171,9 +175,13 @@ async fn run_turn(runner: &Runner, session_id: &str, prompt: &str) -> anyhow::Re
                         println!("  → function_call: {name}({args})");
                         outcome.function_calls.push(name.clone());
                     }
-                    Part::FunctionResponse { function_response, .. } => {
+                    Part::FunctionResponse {
+                        function_response, ..
+                    } => {
                         println!("  ← function_response: {}", function_response.response);
-                        outcome.function_responses.push(function_response.name.clone());
+                        outcome
+                            .function_responses
+                            .push(function_response.name.clone());
                     }
                     Part::Thinking { .. } => {
                         println!("  💭 (thinking)");
@@ -241,7 +249,10 @@ async fn scenario_google_search_bypass(api_key: &str) -> anyhow::Result<()> {
 
     // Convert the built-in tool into a uniform function-calling tool.
     let search_tool = GoogleSearchTool::new().with_bypass_multi_tools_limit(search_agent);
-    println!("bypassed google_search.is_builtin() == {}", search_tool.is_builtin());
+    println!(
+        "bypassed google_search.is_builtin() == {}",
+        search_tool.is_builtin()
+    );
 
     let model = interactions_model(api_key)?;
     let agent = Arc::new(
@@ -256,8 +267,12 @@ async fn scenario_google_search_bypass(api_key: &str) -> anyhow::Result<()> {
     );
 
     let runner = make_runner(agent, "search").await?;
-    run_turn(&runner, "search", "What is the latest stable version of Rust? Use google_search.")
-        .await?;
+    run_turn(
+        &runner,
+        "search",
+        "What is the latest stable version of Rust? Use google_search.",
+    )
+    .await?;
 
     Ok(())
 }
@@ -282,7 +297,12 @@ async fn scenario_multi_turn_stateful(api_key: &str) -> anyhow::Result<()> {
     let runner = make_runner(agent, "stateful").await?;
 
     // Turn 1: establish a fact.
-    let turn1 = run_turn(&runner, "stateful", "My favorite color is blue. Remember it.").await?;
+    let turn1 = run_turn(
+        &runner,
+        "stateful",
+        "My favorite color is blue. Remember it.",
+    )
+    .await?;
     // Turn 2 (same session): recall it.
     let turn2 = run_turn(&runner, "stateful", "What is my favorite color?").await?;
 
@@ -366,7 +386,8 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     println!("Gemini Interactions API — Runtime Agent Example");
     println!("===============================================");

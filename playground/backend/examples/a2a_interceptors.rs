@@ -15,7 +15,7 @@
 //!
 //! ## Prerequisites
 //!
-//! - `GOOGLE_API_KEY` environment variable set (for the Gemini LLM provider)
+//! - `OPENAI_API_KEY` environment variable set (for the OpenAI LLM provider)
 //!
 //! ## Run
 //!
@@ -52,7 +52,7 @@ fn require_env(name: &str) -> anyhow::Result<String> {
 fn classify_llm_error(err: &anyhow::Error) -> &'static str {
     let msg = err.to_string().to_lowercase();
     if msg.contains("401") || msg.contains("unauthorized") || msg.contains("invalid api key") {
-        "Authentication failed. Check that GOOGLE_API_KEY is valid and not expired."
+        "Authentication failed. Check that OPENAI_API_KEY is valid and not expired."
     } else if msg.contains("429") || msg.contains("rate limit") || msg.contains("quota") {
         "Rate limited. Wait a moment and try again, or check your API quota."
     } else if msg.contains("token") || msg.contains("context length") {
@@ -163,10 +163,7 @@ trait A2aInterceptor: Send + Sync {
 
     /// Called before the request is delegated to the agent.
     /// Returns a decision about whether to continue, reject, or short-circuit.
-    async fn before_delegation(
-        &self,
-        request: &mut A2aRequest,
-    ) -> InterceptorDecision;
+    async fn before_delegation(&self, request: &mut A2aRequest) -> InterceptorDecision;
 }
 
 /// A chain of interceptors executed in order for each request.
@@ -185,10 +182,7 @@ impl InterceptorChain {
 
     /// Execute the interceptor chain on a request.
     /// Returns the final decision and the list of interceptors that were executed.
-    async fn execute(
-        &self,
-        request: &mut A2aRequest,
-    ) -> (InterceptorDecision, Vec<String>) {
+    async fn execute(&self, request: &mut A2aRequest) -> (InterceptorDecision, Vec<String>) {
         let mut executed = Vec::new();
 
         for interceptor in &self.interceptors {
@@ -199,8 +193,7 @@ impl InterceptorChain {
                 InterceptorDecision::Continue => {
                     // Continue to next interceptor
                 }
-                InterceptorDecision::Reject { .. }
-                | InterceptorDecision::ShortCircuit { .. } => {
+                InterceptorDecision::Reject { .. } | InterceptorDecision::ShortCircuit { .. } => {
                     return (decision, executed);
                 }
             }
@@ -238,14 +231,10 @@ impl A2aInterceptor for BearerAuthInterceptor {
         "BearerAuthInterceptor"
     }
 
-    async fn before_delegation(
-        &self,
-        request: &mut A2aRequest,
-    ) -> InterceptorDecision {
+    async fn before_delegation(&self, request: &mut A2aRequest) -> InterceptorDecision {
         match &request.bearer_token {
             None => InterceptorDecision::Reject {
-                reason: "Missing Authorization header: bearer token required"
-                    .to_string(),
+                reason: "Missing Authorization header: bearer token required".to_string(),
             },
             Some(token) => {
                 if let Some(client_id) = self.valid_tokens.get(token) {
@@ -299,10 +288,7 @@ impl A2aInterceptor for RateLimitInterceptor {
         "RateLimitInterceptor"
     }
 
-    async fn before_delegation(
-        &self,
-        request: &mut A2aRequest,
-    ) -> InterceptorDecision {
+    async fn before_delegation(&self, request: &mut A2aRequest) -> InterceptorDecision {
         let client_id = request
             .client_id
             .clone()
@@ -311,9 +297,7 @@ impl A2aInterceptor for RateLimitInterceptor {
         let mut state = self.state.lock().await;
         let now = Instant::now();
 
-        let entry = state
-            .entry(client_id.clone())
-            .or_insert((0, now));
+        let entry = state.entry(client_id.clone()).or_insert((0, now));
 
         // Reset counter if window has elapsed
         if now.duration_since(entry.1) > self.window {
@@ -394,10 +378,7 @@ impl A2aInterceptor for AuditLogInterceptor {
         "AuditLogInterceptor"
     }
 
-    async fn before_delegation(
-        &self,
-        request: &mut A2aRequest,
-    ) -> InterceptorDecision {
+    async fn before_delegation(&self, request: &mut A2aRequest) -> InterceptorDecision {
         // Record the audit entry (decision will be updated after chain completes)
         let entry = AuditEntry {
             method: request.method.clone(),
@@ -426,10 +407,7 @@ struct A2aServer {
 
 impl A2aServer {
     /// Process a request through the interceptor chain and return the result.
-    async fn handle_request(
-        &self,
-        mut request: A2aRequest,
-    ) -> (InterceptorDecision, Vec<String>) {
+    async fn handle_request(&self, mut request: A2aRequest) -> (InterceptorDecision, Vec<String>) {
         let start = Instant::now();
         let (decision, executed) = self.chain.execute(&mut request).await;
         let duration = start.elapsed();
@@ -459,18 +437,15 @@ async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
     tracing_subscriber::fmt()
         .with_env_filter(
-            EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| EnvFilter::new("info")),
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     print_banner("A2A Interceptors");
 
-    let api_key = require_env("GOOGLE_API_KEY")?;
-    print_success(&format!(
-        "GOOGLE_API_KEY loaded ({} chars)",
-        api_key.len()
-    ));
+    let api_key = require_env("OPENAI_API_KEY")?;
+    print_success(&format!("OPENAI_API_KEY loaded ({} chars)", api_key.len()));
     println!();
 
     // -------------------------------------------------------------------
@@ -481,27 +456,19 @@ async fn main() -> anyhow::Result<()> {
 
     // Set up valid tokens for authentication
     let valid_tokens: HashMap<String, String> = HashMap::from([
-        (
-            "valid-token-abc".to_string(),
-            "agent-client-1".to_string(),
-        ),
-        (
-            "valid-token-def".to_string(),
-            "agent-client-2".to_string(),
-        ),
+        ("valid-token-abc".to_string(), "agent-client-1".to_string()),
+        ("valid-token-def".to_string(), "agent-client-2".to_string()),
     ]);
 
-    let audit_log: Arc<Mutex<Vec<AuditEntry>>> =
-        Arc::new(Mutex::new(Vec::new()));
+    let audit_log: Arc<Mutex<Vec<AuditEntry>>> = Arc::new(Mutex::new(Vec::new()));
 
     // Build the interceptor chain: Auth → RateLimit → AuditLog
     let auth_interceptor = Arc::new(BearerAuthInterceptor::new(valid_tokens));
     let rate_limit_interceptor = Arc::new(RateLimitInterceptor::new(
-        3,                          // max 3 requests per client
-        Duration::from_secs(60),    // within a 60-second window
+        3,                       // max 3 requests per client
+        Duration::from_secs(60), // within a 60-second window
     ));
-    let audit_interceptor =
-        Arc::new(AuditLogInterceptor::new(Arc::clone(&audit_log)));
+    let audit_interceptor = Arc::new(AuditLogInterceptor::new(Arc::clone(&audit_log)));
 
     let chain = InterceptorChain::new(vec![
         auth_interceptor as Arc<dyn A2aInterceptor>,
@@ -516,12 +483,8 @@ async fn main() -> anyhow::Result<()> {
 
     print_success("InterceptorChain configured with 3 interceptors:");
     println!("      1. BearerAuthInterceptor — validates bearer tokens");
-    println!(
-        "      2. RateLimitInterceptor — max 3 requests/client/60s"
-    );
-    println!(
-        "      3. AuditLogInterceptor  — records method, client, duration"
-    );
+    println!("      2. RateLimitInterceptor — max 3 requests/client/60s");
+    println!("      3. AuditLogInterceptor  — records method, client, duration");
     println!();
 
     // -------------------------------------------------------------------
@@ -529,9 +492,7 @@ async fn main() -> anyhow::Result<()> {
     // -------------------------------------------------------------------
 
     print_step(2, "Send Request with Valid Bearer Token");
-    print_progress(
-        "Sending 'tasks/send' with bearer token: valid-token-abc",
-    );
+    print_progress("Sending 'tasks/send' with bearer token: valid-token-abc");
 
     let valid_request = A2aRequest {
         method: "tasks/send".to_string(),
@@ -549,17 +510,11 @@ async fn main() -> anyhow::Result<()> {
         }),
     };
 
-    let (decision, executed) =
-        server.handle_request(valid_request).await;
+    let (decision, executed) = server.handle_request(valid_request).await;
 
     print_success(&format!("Decision: {decision}"));
-    print_success(&format!(
-        "Interceptors executed: {}",
-        executed.join(" → ")
-    ));
-    print_success(
-        "Request passed all interceptors — proceeding to agent handler",
-    );
+    print_success(&format!("Interceptors executed: {}", executed.join(" → ")));
+    print_success("Request passed all interceptors — proceeding to agent handler");
     println!();
 
     // -------------------------------------------------------------------
@@ -567,9 +522,7 @@ async fn main() -> anyhow::Result<()> {
     // -------------------------------------------------------------------
 
     print_step(3, "Send Request with Invalid Bearer Token");
-    print_progress(
-        "Sending 'tasks/send' with bearer token: invalid-token-xyz",
-    );
+    print_progress("Sending 'tasks/send' with bearer token: invalid-token-xyz");
 
     let invalid_request = A2aRequest {
         method: "tasks/send".to_string(),
@@ -587,8 +540,7 @@ async fn main() -> anyhow::Result<()> {
         }),
     };
 
-    let (decision, executed) =
-        server.handle_request(invalid_request).await;
+    let (decision, executed) = server.handle_request(invalid_request).await;
 
     match &decision {
         InterceptorDecision::Reject { reason } => {
@@ -599,10 +551,7 @@ async fn main() -> anyhow::Result<()> {
             print_success(&format!("Decision: {decision}"));
         }
     }
-    print_success(&format!(
-        "Interceptors executed: {}",
-        executed.join(" → ")
-    ));
+    print_success(&format!("Interceptors executed: {}", executed.join(" → ")));
     print_progress(
         "Chain stopped at BearerAuthInterceptor — \
          RateLimitInterceptor and AuditLogInterceptor were skipped",
@@ -614,9 +563,7 @@ async fn main() -> anyhow::Result<()> {
     // -------------------------------------------------------------------
 
     print_step(4, "Exceed Rate Limit (ShortCircuit)");
-    print_progress(
-        "Sending 4 rapid requests from agent-client-1 (limit: 3/60s)",
-    );
+    print_progress("Sending 4 rapid requests from agent-client-1 (limit: 3/60s)");
     println!();
 
     // Send requests 2 and 3 (request 1 was already sent in Step 2)
@@ -637,8 +584,7 @@ async fn main() -> anyhow::Result<()> {
             }),
         };
 
-        let (decision, executed) =
-            server.handle_request(request).await;
+        let (decision, executed) = server.handle_request(request).await;
 
         match &decision {
             InterceptorDecision::Continue => {
@@ -657,15 +603,10 @@ async fn main() -> anyhow::Result<()> {
                         .as_str()
                         .unwrap_or("rate limited")
                 ));
-                print_success(&format!(
-                    "Interceptors executed: {}",
-                    executed.join(" → ")
-                ));
+                print_success(&format!("Interceptors executed: {}", executed.join(" → ")));
             }
             InterceptorDecision::Reject { reason } => {
-                print_warning(&format!(
-                    "Request #{i}: Reject — {reason}"
-                ));
+                print_warning(&format!("Request #{i}: Reject — {reason}"));
             }
         }
     }
@@ -696,34 +637,20 @@ async fn main() -> anyhow::Result<()> {
     // -------------------------------------------------------------------
 
     let total_requests = log.len();
-    let continued = log
-        .iter()
-        .filter(|e| e.decision == "Continue")
-        .count();
+    let continued = log.iter().filter(|e| e.decision == "Continue").count();
     let rejected = log
         .iter()
         .filter(|e| e.decision.starts_with("Reject"))
         .count();
-    let short_circuited = log
-        .iter()
-        .filter(|e| e.decision == "ShortCircuit")
-        .count();
+    let short_circuited = log.iter().filter(|e| e.decision == "ShortCircuit").count();
 
     drop(log); // Release the lock before printing summary
 
     print_summary(&[
-        &format!(
-            "Total requests processed: {total_requests}"
-        ),
-        &format!(
-            "  Continued (passed all interceptors): {continued}"
-        ),
-        &format!(
-            "  Rejected (auth failure):             {rejected}"
-        ),
-        &format!(
-            "  Short-circuited (rate limited):      {short_circuited}"
-        ),
+        &format!("Total requests processed: {total_requests}"),
+        &format!("  Continued (passed all interceptors): {continued}"),
+        &format!("  Rejected (auth failure):             {rejected}"),
+        &format!("  Short-circuited (rate limited):      {short_circuited}"),
         "",
         "BearerAuthInterceptor: validates tokens, sets client identity, rejects invalid credentials",
         "RateLimitInterceptor: enforces per-client request limits, short-circuits on excess",
@@ -789,8 +716,7 @@ mod tests {
 
     #[test]
     fn test_classify_llm_error_context_length() {
-        let err =
-            anyhow::anyhow!("context length exceeded maximum token limit");
+        let err = anyhow::anyhow!("context length exceeded maximum token limit");
         let classification = classify_llm_error(&err);
         assert!(
             classification.contains("Context too large"),
@@ -826,9 +752,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_bearer_auth_valid_token() {
-        let tokens = HashMap::from([
-            ("token-1".to_string(), "client-a".to_string()),
-        ]);
+        let tokens = HashMap::from([("token-1".to_string(), "client-a".to_string())]);
         let interceptor = BearerAuthInterceptor::new(tokens);
 
         let mut request = A2aRequest {
@@ -838,8 +762,7 @@ mod tests {
             payload: serde_json::json!({}),
         };
 
-        let decision =
-            interceptor.before_delegation(&mut request).await;
+        let decision = interceptor.before_delegation(&mut request).await;
         assert!(
             matches!(decision, InterceptorDecision::Continue),
             "Valid token should continue"
@@ -853,9 +776,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_bearer_auth_invalid_token() {
-        let tokens = HashMap::from([
-            ("token-1".to_string(), "client-a".to_string()),
-        ]);
+        let tokens = HashMap::from([("token-1".to_string(), "client-a".to_string())]);
         let interceptor = BearerAuthInterceptor::new(tokens);
 
         let mut request = A2aRequest {
@@ -865,8 +786,7 @@ mod tests {
             payload: serde_json::json!({}),
         };
 
-        let decision =
-            interceptor.before_delegation(&mut request).await;
+        let decision = interceptor.before_delegation(&mut request).await;
         assert!(
             matches!(decision, InterceptorDecision::Reject { .. }),
             "Invalid token should be rejected"
@@ -875,9 +795,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_bearer_auth_missing_token() {
-        let tokens = HashMap::from([
-            ("token-1".to_string(), "client-a".to_string()),
-        ]);
+        let tokens = HashMap::from([("token-1".to_string(), "client-a".to_string())]);
         let interceptor = BearerAuthInterceptor::new(tokens);
 
         let mut request = A2aRequest {
@@ -887,8 +805,7 @@ mod tests {
             payload: serde_json::json!({}),
         };
 
-        let decision =
-            interceptor.before_delegation(&mut request).await;
+        let decision = interceptor.before_delegation(&mut request).await;
         assert!(
             matches!(decision, InterceptorDecision::Reject { .. }),
             "Missing token should be rejected"
@@ -897,10 +814,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_rate_limiter_allows_within_limit() {
-        let limiter = RateLimitInterceptor::new(
-            3,
-            Duration::from_secs(60),
-        );
+        let limiter = RateLimitInterceptor::new(3, Duration::from_secs(60));
 
         for i in 1..=3 {
             let mut request = A2aRequest {
@@ -910,8 +824,7 @@ mod tests {
                 payload: serde_json::json!({}),
             };
 
-            let decision =
-                limiter.before_delegation(&mut request).await;
+            let decision = limiter.before_delegation(&mut request).await;
             assert!(
                 matches!(decision, InterceptorDecision::Continue),
                 "Request #{i} should be allowed within limit"
@@ -921,10 +834,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_rate_limiter_short_circuits_over_limit() {
-        let limiter = RateLimitInterceptor::new(
-            2,
-            Duration::from_secs(60),
-        );
+        let limiter = RateLimitInterceptor::new(2, Duration::from_secs(60));
 
         // Use up the limit
         for _ in 0..2 {
@@ -945,13 +855,9 @@ mod tests {
             payload: serde_json::json!({}),
         };
 
-        let decision =
-            limiter.before_delegation(&mut request).await;
+        let decision = limiter.before_delegation(&mut request).await;
         assert!(
-            matches!(
-                decision,
-                InterceptorDecision::ShortCircuit { .. }
-            ),
+            matches!(decision, InterceptorDecision::ShortCircuit { .. }),
             "Exceeding rate limit should short-circuit"
         );
     }
@@ -968,8 +874,7 @@ mod tests {
             payload: serde_json::json!({}),
         };
 
-        let decision =
-            interceptor.before_delegation(&mut request).await;
+        let decision = interceptor.before_delegation(&mut request).await;
         assert!(matches!(decision, InterceptorDecision::Continue));
 
         let entries = log.lock().await;
@@ -980,9 +885,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_interceptor_chain_stops_on_reject() {
-        let tokens = HashMap::from([
-            ("good-token".to_string(), "client".to_string()),
-        ]);
+        let tokens = HashMap::from([("good-token".to_string(), "client".to_string())]);
         let auth = Arc::new(BearerAuthInterceptor::new(tokens));
         let log = Arc::new(Mutex::new(Vec::new()));
         let audit = Arc::new(AuditLogInterceptor::new(log.clone()));
@@ -1000,8 +903,7 @@ mod tests {
             payload: serde_json::json!({}),
         };
 
-        let (decision, executed) =
-            chain.execute(&mut request).await;
+        let (decision, executed) = chain.execute(&mut request).await;
 
         assert!(matches!(decision, InterceptorDecision::Reject { .. }));
         // Only auth interceptor should have executed
@@ -1015,14 +917,9 @@ mod tests {
 
     #[tokio::test]
     async fn test_interceptor_chain_all_continue() {
-        let tokens = HashMap::from([
-            ("good-token".to_string(), "client".to_string()),
-        ]);
+        let tokens = HashMap::from([("good-token".to_string(), "client".to_string())]);
         let auth = Arc::new(BearerAuthInterceptor::new(tokens));
-        let limiter = Arc::new(RateLimitInterceptor::new(
-            10,
-            Duration::from_secs(60),
-        ));
+        let limiter = Arc::new(RateLimitInterceptor::new(10, Duration::from_secs(60)));
         let log = Arc::new(Mutex::new(Vec::new()));
         let audit = Arc::new(AuditLogInterceptor::new(log));
 
@@ -1039,8 +936,7 @@ mod tests {
             payload: serde_json::json!({}),
         };
 
-        let (decision, executed) =
-            chain.execute(&mut request).await;
+        let (decision, executed) = chain.execute(&mut request).await;
 
         assert!(matches!(decision, InterceptorDecision::Continue));
         assert_eq!(executed.len(), 3);

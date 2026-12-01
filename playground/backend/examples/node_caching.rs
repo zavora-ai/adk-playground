@@ -14,7 +14,7 @@
 //!
 //! ## Prerequisites
 //!
-//! - `GOOGLE_API_KEY` environment variable set (for the Gemini LLM provider)
+//! - `OPENAI_API_KEY` environment variable set (for the OpenAI LLM provider)
 //!
 //! ## Run
 //!
@@ -53,7 +53,7 @@ fn require_env(name: &str) -> anyhow::Result<String> {
 fn classify_llm_error(err: &anyhow::Error) -> &'static str {
     let msg = err.to_string().to_lowercase();
     if msg.contains("401") || msg.contains("unauthorized") || msg.contains("invalid api key") {
-        "Authentication failed. Check that GOOGLE_API_KEY is valid and not expired."
+        "Authentication failed. Check that OPENAI_API_KEY is valid and not expired."
     } else if msg.contains("429") || msg.contains("rate limit") || msg.contains("quota") {
         "Rate limited. Wait a moment and try again, or check your API quota."
     } else if msg.contains("token") || msg.contains("context length") {
@@ -275,12 +275,13 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     print_banner("Node Caching");
 
-    let api_key = require_env("GOOGLE_API_KEY")?;
-    print_success(&format!("GOOGLE_API_KEY loaded ({} chars)", api_key.len()));
+    let api_key = require_env("OPENAI_API_KEY")?;
+    print_success(&format!("OPENAI_API_KEY loaded ({} chars)", api_key.len()));
     println!();
 
     // -----------------------------------------------------------------------
@@ -332,7 +333,10 @@ async fn main() -> anyhow::Result<()> {
     let elapsed_1 = start.elapsed();
 
     print_success(&format!("Result: {result_1}"));
-    print_success(&format!("Elapsed: {:.3}s (full execution)", elapsed_1.as_secs_f64()));
+    print_success(&format!(
+        "Elapsed: {:.3}s (full execution)",
+        elapsed_1.as_secs_f64()
+    ));
     println!();
 
     // -----------------------------------------------------------------------
@@ -343,7 +347,10 @@ async fn main() -> anyhow::Result<()> {
 
     let cache_key_2 = compute_cache_key("analysis_node", &input_state_1);
     print_progress(&format!("Cache key (blake3): {}", &cache_key_2[..16]));
-    assert_eq!(cache_key_1, cache_key_2, "Same input should produce same key");
+    assert_eq!(
+        cache_key_1, cache_key_2,
+        "Same input should produce same key"
+    );
     print_progress("Looking up cache...");
 
     let start = Instant::now();
@@ -404,7 +411,10 @@ async fn main() -> anyhow::Result<()> {
     let elapsed_3 = start.elapsed();
 
     print_success(&format!("Result: {result_3}"));
-    print_success(&format!("Elapsed: {:.3}s (full execution, new input)", elapsed_3.as_secs_f64()));
+    print_success(&format!(
+        "Elapsed: {:.3}s (full execution, new input)",
+        elapsed_3.as_secs_f64()
+    ));
     println!();
 
     // -----------------------------------------------------------------------
@@ -554,7 +564,10 @@ mod tests {
 
         let key_a = compute_cache_key("node_a", &state);
         let key_b = compute_cache_key("node_b", &state);
-        assert_ne!(key_a, key_b, "Different node names should produce different keys");
+        assert_ne!(
+            key_a, key_b,
+            "Different node names should produce different keys"
+        );
     }
 
     #[test]
@@ -566,7 +579,10 @@ mod tests {
 
         let key_a = compute_cache_key("node", &state_a);
         let key_b = compute_cache_key("node", &state_b);
-        assert_ne!(key_a, key_b, "Different state should produce different keys");
+        assert_ne!(
+            key_a, key_b,
+            "Different state should produce different keys"
+        );
     }
 
     #[test]

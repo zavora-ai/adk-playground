@@ -4,10 +4,11 @@
 // Demonstrates: constraint/index migration, graph-node sessions,
 // three-tier state as node properties, CRUD, and agent memory.
 //
-// Requires: NEO4J_URL + NEO4J_USER + NEO4J_PASS (+ GOOGLE_API_KEY for agent demo)
+// Requires: NEO4J_URL + NEO4J_USER + NEO4J_PASS (+ OPENAI_API_KEY for agent demo)
 
 use adk_core::{SessionId, UserId};
 use adk_rust::futures::StreamExt;
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use adk_rust::session::{
     CreateRequest, DeleteRequest, GetRequest, ListRequest, Neo4jSessionService, SessionService,
@@ -97,8 +98,11 @@ async fn main() -> anyhow::Result<()> {
     // ── Run agent with Neo4j-backed sessions ──
     println!("## Agent with Neo4j Memory\n");
 
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     let agent = Arc::new(
         LlmAgentBuilder::new("neo4j_agent")
@@ -112,22 +116,11 @@ async fn main() -> anyhow::Result<()> {
 
     let sessions_arc: Arc<dyn SessionService> = Arc::new(service);
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "neo4j-demo".into(),
-        agent,
-        session_service: sessions_arc.clone(),
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("neo4j-demo")
+        .agent(agent)
+        .session_service(sessions_arc.clone())
+        .build()?;
 
     // Turn 1
     let msg1 = Content::new("user").with_text(
@@ -213,7 +206,9 @@ async fn main() -> anyhow::Result<()> {
     println!("✅ All test session nodes deleted\n");
 
     println!("---\n");
-    println!("**Neo4j strengths:** Native graph relationships, Cypher queries, constraint-based schema, relationship traversal, knowledge graph integration.");
+    println!(
+        "**Neo4j strengths:** Native graph relationships, Cypher queries, constraint-based schema, relationship traversal, knowledge graph integration."
+    );
 
     Ok(())
 }

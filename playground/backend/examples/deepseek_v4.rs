@@ -34,7 +34,7 @@ use adk_core::{Agent, Content, Llm};
 use adk_model::deepseek::{DeepSeekClient, DeepSeekConfig, ReasoningEffort, ThinkingMode};
 use adk_runner::Runner;
 use adk_session::{CreateRequest, InMemorySessionService, SessionService};
-use adk_tool::{tool, AdkError};
+use adk_tool::{AdkError, tool};
 use futures::StreamExt;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -91,8 +91,12 @@ struct LookupArgs {
 #[tool]
 async fn lookup_fact(args: LookupArgs) -> Result<Value, AdkError> {
     let fact = match args.topic.to_lowercase().as_str() {
-        t if t.contains("mars") => "Mars has the tallest volcano in the solar system: Olympus Mons at 21.9 km.",
-        t if t.contains("ocean") => "The Mariana Trench is the deepest point in the ocean at 10,994 meters.",
+        t if t.contains("mars") => {
+            "Mars has the tallest volcano in the solar system: Olympus Mons at 21.9 km."
+        }
+        t if t.contains("ocean") => {
+            "The Mariana Trench is the deepest point in the ocean at 10,994 meters."
+        }
         t if t.contains("light") => "Light travels at 299,792,458 meters per second in a vacuum.",
         t if t.contains("dna") => "Human DNA is about 99.9% identical between any two people.",
         _ => "No specific fact found for that topic.",
@@ -180,9 +184,7 @@ fn build_runner(
         .instruction(instruction);
 
     if tools {
-        builder = builder
-            .tool(Arc::new(Calculate))
-            .tool(Arc::new(LookupFact));
+        builder = builder.tool(Arc::new(Calculate)).tool(Arc::new(LookupFact));
     }
 
     let agent = builder.build()?;
@@ -205,7 +207,8 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
-        .init();
+        .try_init()
+        .ok();
 
     let api_key =
         std::env::var("DEEPSEEK_API_KEY").expect("DEEPSEEK_API_KEY must be set — see .env.example");
@@ -227,7 +230,13 @@ async fn main() -> anyhow::Result<()> {
         false,
         sessions.clone(),
     )?;
-    run_and_print(&runner, &sessions, "flash-1", "What is the capital of Kenya?").await?;
+    run_and_print(
+        &runner,
+        &sessions,
+        "flash-1",
+        "What is the capital of Kenya?",
+    )
+    .await?;
     println!();
 
     // ── 2. V4 Pro with thinking (high effort) ───────────────
@@ -283,7 +292,10 @@ async fn main() -> anyhow::Result<()> {
     let pro_tools = Arc::new(DeepSeekClient::new(
         DeepSeekConfig::v4_pro(&api_key).with_reasoning_effort(ReasoningEffort::High),
     )?);
-    println!("  Model: {} with calculate + lookup_fact tools", pro_tools.name());
+    println!(
+        "  Model: {} with calculate + lookup_fact tools",
+        pro_tools.name()
+    );
 
     let sessions4 = Arc::new(InMemorySessionService::new());
     let runner4 = build_runner(
@@ -307,10 +319,7 @@ async fn main() -> anyhow::Result<()> {
     let pro_no_think = Arc::new(DeepSeekClient::new(
         DeepSeekConfig::v4_pro(&api_key).with_thinking_mode(ThinkingMode::Disabled),
     )?);
-    println!(
-        "  Model: {} (thinking=disabled)",
-        pro_no_think.name()
-    );
+    println!("  Model: {} (thinking=disabled)", pro_no_think.name());
 
     let sessions5 = Arc::new(InMemorySessionService::new());
     let runner5 = build_runner(

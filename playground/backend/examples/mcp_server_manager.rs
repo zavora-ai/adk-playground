@@ -1,5 +1,6 @@
 use adk_core::{Content, SessionId, UserId};
 use adk_rust::futures::StreamExt;
+use adk_rust::model::openai::{OpenAIResponsesClient, OpenAIResponsesConfig};
 use adk_rust::prelude::*;
 use adk_rust::session::{CreateRequest, SessionService};
 use adk_tool::mcp::manager::{McpServerConfig, McpServerManager};
@@ -52,7 +53,12 @@ async fn main() -> anyhow::Result<()> {
             .as_object()
             .unwrap()
             .iter()
-            .map(|(k, v)| (k.clone(), serde_json::from_value::<McpServerConfig>(v.clone()).unwrap()))
+            .map(|(k, v)| {
+                (
+                    k.clone(),
+                    serde_json::from_value::<McpServerConfig>(v.clone()).unwrap(),
+                )
+            })
             .collect();
 
     println!("  📄 Loaded {} server configs from JSON:", configs.len());
@@ -63,21 +69,24 @@ async fn main() -> anyhow::Result<()> {
     // ── Part 2: Create and start the manager ──
     println!("\n── Part 2: Manager Lifecycle ──\n");
 
-    let manager = McpServerManager::from_configs(configs);
+    let manager = McpServerManager::new(configs);
     println!("  🚀 Starting MCP Server Manager...");
     println!("     (spawns child processes for each server)");
 
     // Note: In a real environment with npx installed, this would start the servers.
     // For the playground demo, we show the API patterns.
-    match manager.start_all().await {
-        Ok(()) => println!("  ✅ All servers started successfully"),
-        Err(e) => println!("  ⚠️  Server start skipped (npx not available): {}", e),
+    let start_results = manager.start_all().await;
+    for (name, result) in start_results {
+        match result {
+            Ok(()) => println!("  ✅ {name} started"),
+            Err(error) => println!("  ⚠️  {name} was not started: {error}"),
+        }
     }
 
     // ── Part 3: Health monitoring ──
     println!("\n── Part 3: Health Monitoring ──\n");
 
-    let statuses = manager.statuses().await;
+    let statuses = manager.all_statuses().await;
     println!("  📊 Server Status:");
     for (name, status) in &statuses {
         println!("     {} — {:?}", name, status);
@@ -92,8 +101,11 @@ async fn main() -> anyhow::Result<()> {
     // ── Part 5: Agent integration pattern ──
     println!("\n── Part 5: Agent with MCP Tools ──\n");
 
-    let api_key = std::env::var("GOOGLE_API_KEY")?;
-    let model = Arc::new(GeminiModel::new(&api_key, "gemini-3.1-flash-lite-preview")?);
+    let api_key = std::env::var("OPENAI_API_KEY")?;
+    let model = Arc::new(OpenAIResponsesClient::new(OpenAIResponsesConfig::new(
+        &api_key,
+        "gpt-5.6-luna",
+    ))?);
 
     // In production, you'd wire MCP tools into the agent:
     // let mcp_tools = manager.tools(&ctx).await?;
@@ -121,22 +133,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .await?;
 
-    let runner = Runner::new(RunnerConfig {
-        app_name: "playground".into(),
-        agent,
-        session_service: sessions,
-        artifact_service: None,
-        memory_service: None,
-        plugin_manager: None,
-        run_config: None,
-        compaction_config: None,
-        context_cache_config: None,
-        cache_capable: None,
-        request_context: None,
-        cancellation_token: None,
-        intra_compaction_config: None,
-        intra_compaction_summarizer: None,
-    })?;
+    let runner = Runner::builder()
+        .app_name("playground")
+        .agent(agent)
+        .session_service(sessions)
+        .build()?;
 
     let message = Content::new("user")
         .with_text("I need to read a config file at /tmp/app.toml and then open a webpage. How would you help?");
@@ -156,11 +157,11 @@ async fn main() -> anyhow::Result<()> {
 
     // ── Part 6: Graceful shutdown ──
     println!("\n\n── Part 6: Graceful Shutdown ──\n");
-    manager.stop_all().await;
+    manager.shutdown().await?;
     println!("  🛑 All MCP servers stopped");
 
     println!("\n=== Key Features ===");
-    println!("• McpServerManager::from_configs() — load from mcp.json format");
+    println!("• McpServerManager::new() — create a manager from validated server configs");
     println!("• start_all() / stop_all() — lifecycle management");
     println!("• Auto-restart on crash with configurable retry policy");
     println!("• statuses() — real-time health of all managed servers");

@@ -52,9 +52,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // 1. Upload a CSV file (uses managed-agents beta header)
     let csv_data = sample_csv();
-    let file_resp: serde_json::Value = client
-        .upload_file("sales_data.csv", csv_data)
-        .await?;
+    let file_resp: serde_json::Value = client.upload_file("sales_data.csv", csv_data).await?;
     let file_id = file_resp["id"].as_str().unwrap().to_string();
     let file_size = file_resp["size_bytes"].as_u64().unwrap_or(0);
     eprintln!("✓ File uploaded: {} ({} bytes)", file_id, file_size);
@@ -87,9 +85,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // 4. Create session with the file mounted
     let mut session_params = CreateSessionParams::new(&agent.id, &env.id);
-    session_params.resources = vec![
-        SessionResource::file(&file_id),
-    ];
+    session_params.resources = vec![SessionResource::file(&file_id)];
 
     let session = client.create_session(session_params).await?;
     eprintln!("✓ Session created with file mounted: {}", session.id);

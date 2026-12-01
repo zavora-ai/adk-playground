@@ -39,7 +39,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const APP_NAME: &str = "anthropic-server-tools-example";
-const MODEL_NAME: &str = "claude-sonnet-4-20250514";
+const MODEL_NAME: &str = "claude-sonnet-5-5";
 
 #[derive(Debug)]
 enum ScenarioOutcome {
@@ -424,24 +424,40 @@ async fn test_bash_20250124_plus_function_tool() -> anyhow::Result<ScenarioOutco
     .await
 }
 
+/// A model accepts only the tool versions released for it; an older version is reported as
+/// skipped, with the API's own message, and is not a failure of this example.
+fn skip_when_tool_version_is_retired(
+    outcome: anyhow::Result<ScenarioOutcome>,
+    tool_type: &str,
+) -> anyhow::Result<ScenarioOutcome> {
+    match outcome {
+        Err(error) if error.to_string().contains("does not support tool types") => {
+            skipped(format!("{MODEL_NAME} does not accept {tool_type}"))
+        }
+        other => other,
+    }
+}
+
 async fn test_text_editor_20250124_multi_turn() -> anyhow::Result<ScenarioOutcome> {
-    run_text_editor_scenario(
+    let outcome = run_text_editor_scenario(
         "4. Text editor 20250124 multi-turn workflow",
         "anthropic-text-editor-20250124",
         Arc::new(AnthropicTextEditorTool20250124::new()),
         "str_replace_editor",
     )
-    .await
+    .await;
+    skip_when_tool_version_is_retired(outcome, "text_editor_20250124")
 }
 
 async fn test_text_editor_20250429_multi_turn() -> anyhow::Result<ScenarioOutcome> {
-    run_text_editor_scenario(
+    let outcome = run_text_editor_scenario(
         "5. Text editor 20250429 multi-turn workflow",
         "anthropic-text-editor-20250429",
         Arc::new(AnthropicTextEditorTool20250429::new().with_max_characters(4096)),
         "str_replace_based_edit_tool",
     )
-    .await
+    .await;
+    skip_when_tool_version_is_retired(outcome, "text_editor_20250429")
 }
 
 async fn test_text_editor_20250728_multi_turn() -> anyhow::Result<ScenarioOutcome> {

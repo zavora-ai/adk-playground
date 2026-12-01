@@ -46,7 +46,7 @@ async fn main() -> anyhow::Result<()> {
         std::env::var("ANTHROPIC_API_KEY").expect("Set ANTHROPIC_API_KEY in your .env file");
 
     let model = Arc::new(AnthropicClient::new(
-        AnthropicConfig::new(&api_key, "claude-sonnet-4-20250514").with_max_tokens(1024),
+        AnthropicConfig::new(&api_key, "claude-sonnet-5-5").with_max_tokens(1024),
     )?);
 
     let agent = Arc::new(
@@ -83,15 +83,16 @@ async fn main() -> anyhow::Result<()> {
     println!("=== Anthropic Vision Agent — Image Analysis ===\n");
 
     // Send an image URL + text prompt as a multi-part message
+    // The ADK-Rust architecture diagram, served from the project's own repository.
     let image_url =
-        "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/Cat03.jpg/1200px-Cat03.jpg";
+        "https://raw.githubusercontent.com/zavora-ai/adk-rust/main/assets/architecture.png";
     println!("🖼️  Analyzing image: {}\n", image_url);
 
     let message = Content {
         role: "user".to_string(),
         parts: vec![
             Part::FileData {
-                mime_type: "image/jpeg".to_string(),
+                mime_type: "image/png".to_string(),
                 file_uri: image_url.to_string(),
                 annotations: None,
             },

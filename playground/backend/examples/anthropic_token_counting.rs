@@ -17,7 +17,7 @@ async fn main() -> anyhow::Result<()> {
     let api_key =
         std::env::var("ANTHROPIC_API_KEY").expect("Set ANTHROPIC_API_KEY in your .env file");
 
-    let model_name = "claude-sonnet-4-20250514";
+    let model_name = "claude-sonnet-5-5";
     let client =
         AnthropicClient::new(AnthropicConfig::new(&api_key, model_name).with_max_tokens(512))?;
 

@@ -14,7 +14,42 @@ use axum::Router;
 use serde_json::Value;
 use tokio::net::TcpListener;
 
-use adk_server::background::{BackgroundState, background_runs_router_with_state};
+use adk_server::background::{
+    BackgroundState, WorkflowExecutor, WorkflowState, background_runs_router_with_state,
+};
+use tokio_util::sync::CancellationToken;
+
+/// The two workflows this example submits. A background run names a target, and the server
+/// refuses a target nothing can execute, so an application registers its workflows here.
+struct DemoWorkflows;
+
+#[async_trait::async_trait]
+impl WorkflowExecutor for DemoWorkflows {
+    fn has_workflow(&self, workflow_id: &str) -> bool {
+        matches!(workflow_id, "data-pipeline-v1" | "long-running-analysis")
+    }
+
+    async fn execute(
+        &self,
+        workflow_id: &str,
+        input: WorkflowState,
+        cancel_token: CancellationToken,
+    ) -> std::result::Result<Value, String> {
+        // The pipeline finishes quickly; the analysis runs until it is cancelled.
+        let work = match workflow_id {
+            "data-pipeline-v1" => std::time::Duration::from_millis(400),
+            _ => std::time::Duration::from_secs(30),
+        };
+        tokio::select! {
+            () = tokio::time::sleep(work) => Ok(serde_json::json!({
+                "workflow": workflow_id,
+                "inputs": input.len(),
+                "rowsProcessed": 1280,
+            })),
+            () = cancel_token.cancelled() => Err(format!("{workflow_id} was cancelled")),
+        }
+    }
+}
 
 fn print_banner() {
     println!("╔══════════════════════════════════════════════════════════════╗");
@@ -45,7 +80,7 @@ async fn main() -> Result<()> {
     // ─── Step 1: Create BackgroundState and server ───────────────────────
     print_section("Step 1: Creating BackgroundState & Axum Server");
 
-    let bg_state = BackgroundState::new();
+    let bg_state = BackgroundState::new().with_executor(std::sync::Arc::new(DemoWorkflows));
     println!("  ✓ BackgroundState created (RunStore + BackgroundRunner)");
 
     let app: Router = Router::new().merge(background_runs_router_with_state(bg_state.clone()));

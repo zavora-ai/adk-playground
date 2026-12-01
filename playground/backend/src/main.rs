@@ -1027,6 +1027,7 @@ adk-awp = "3.0.0"
 adk-acp = { version = "3.0.0", features = ["server"] }
 adk-retry-reflect = "3.0.0"
 awp-types = "3.0.0"
+adk-surface = { version = "3.0.0", features = ["genui"] }
 chrono = { version = "0.4", features = ["serde"] }
 rustls = { version = "0.23", features = ["ring"] }
 tokio = { version = "1", features = ["full"] }

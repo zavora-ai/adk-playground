@@ -31,7 +31,7 @@ async fn main() -> anyhow::Result<()> {
     let conversations = ConversationsClient::new(&api_key, None);
 
     // Create the Responses client for sending messages
-    let config = OpenAIResponsesConfig::new(&api_key, "gpt-4.1-nano");
+    let config = OpenAIResponsesConfig::new(&api_key, "gpt-5.6-luna");
     let client = OpenAIResponsesClient::new(config)?;
 
     // ─── Step 1: Create a new conversation ───────────────────────────────
@@ -51,7 +51,7 @@ async fn main() -> anyhow::Result<()> {
     );
 
     let request = LlmRequest {
-        model: "gpt-4.1-nano".to_string(),
+        model: "gpt-5.6-luna".to_string(),
         contents: vec![Content::new("user").with_text(
             "My name is Alice and I'm building a Rust project called Starlight. Remember this.",
         )],
@@ -84,7 +84,7 @@ async fn main() -> anyhow::Result<()> {
     );
 
     let request = LlmRequest {
-        model: "gpt-4.1-nano".to_string(),
+        model: "gpt-5.6-luna".to_string(),
         contents: vec![
             Content::new("user").with_text("What is my name and what project am I working on?"),
         ],

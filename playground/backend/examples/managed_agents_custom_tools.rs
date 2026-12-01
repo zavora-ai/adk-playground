@@ -150,6 +150,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             SessionEvent::StatusIdle { stop_reason } => {
+                // An idle session that still `requires_action` is waiting for the tool
+                // results sent above and goes back to running; only a finished turn ends
+                // the loop.
+                let waiting = stop_reason
+                    .as_ref()
+                    .and_then(|reason| reason.get("type"))
+                    .and_then(|kind| kind.as_str())
+                    == Some("requires_action");
+                if waiting {
+                    continue;
+                }
                 eprintln!("\n✓ Session idle (stop_reason: {stop_reason:?})");
                 break;
             }
